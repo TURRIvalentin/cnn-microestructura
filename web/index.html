@@ -23,6 +23,11 @@
       It was trained only on SEM micrographs of ultrahigh-carbon steel from one public
       database (UHCSDB). Results on other steels, microscopes or preparations are not
       validated. Not for quality-control, acceptance or safety decisions.
+      <p class="notice-closed-set"><strong>It always answers with one of its five classes</strong>
+        (spheroidite, network, spheroidite+widmanstatten, pearlite, pearlite+spheroidite),
+        even for images that are not micrographs of this kind. It cannot say “none of these”;
+        the domain warnings below a result are heuristics, not a reliable detector.</p>
+      <p class="es small" lang="es">Siempre responde con una de sus cinco clases, aunque la imagen no sea una micrografía de este tipo; los avisos de dominio son heurísticos.</p>
     </aside>
 
     <section id="status" class="status" aria-live="polite">
@@ -54,6 +59,9 @@
         <h3>Warnings</h3>
         <ul id="warnings" class="warnings"></ul>
       </div>
+      <p class="muted small">The model picks one of five classes for any image, so a
+        confident answer does not mean the image is a micrograph it can classify. Warnings
+        are heuristic.</p>
       <p class="muted small" id="model-id"></p>
     </section>
 

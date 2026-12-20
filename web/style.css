@@ -38,6 +38,8 @@ h3 { margin: 16px 0 8px; font-size: 1rem; color: var(--muted); font-weight: 600;
   color: var(--warn-ink);
   border-radius: 4px;
 }
+.notice p { margin: 8px 0 0; }
+.notice .es { font-style: italic; }
 
 .status { display: flex; align-items: center; gap: 10px; margin: 16px 0; color: var(--muted); }
 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
