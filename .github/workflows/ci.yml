@@ -105,3 +105,26 @@ jobs:
       - name: Stop container
         if: always()
         run: docker rm -f api || true
+
+  infra-and-scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bicep build and lint (no Azure login)
+        run: |
+          az bicep install
+          az bicep build --file infra/main.bicep --stdout > /dev/null
+          az bicep lint --file infra/main.bicep
+
+      - name: Shellcheck the owner-run Azure scripts
+        run: shellcheck -x -P scripts/azure scripts/azure/*.sh
+
+      - name: Demo page scripts parse
+        run: |
+          node --check web/app.js
+          node --check web/config.js
+
+      - name: Workflow files parse
+        run: python3 -c "import sys, yaml; [yaml.safe_load(open(f)) for f in sys.argv[1:]]" .github/workflows/*.yml
