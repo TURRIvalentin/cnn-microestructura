@@ -1,5 +1,7 @@
 # --- Data: never committed (see CLAUDE.md) ---
-data/
+# Anchored to the repo root: an unanchored "data/" would also ignore
+# src/dferrite/data/ and configs/data/.
+/data/
 *.zip
 *.tar
 *.tar.gz
