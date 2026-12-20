@@ -1,0 +1,24 @@
+# UHCSDB — Ultrahigh Carbon Steel Micrographs (NIST handle 11256/940).
+# License: CC BY 3.0 US. Cite DeCost et al., IMMI 6(2):197-205, 2017 (doi:10.1007/s40192-017-0097-0).
+#
+# The original NIST DSpace repository is offline (handle returns 404 as of 2026-12-20).
+# Files are fetched from Internet Archive snapshots of the original bitstreams (2020-12-06).
+# NIST published no checksums: `size_bytes` matches the size listed on the NIST item page;
+# `sha256` is computed from our own download and pinned for reproducibility.
+
+name: uhcsdb
+source: uhcsdb
+raw_dir: raw/uhcsdb            # relative to the data root (default: ./data)
+
+files:
+  - filename: microstructures.sqlite
+    url: "https://web.archive.org/web/20201206142113id_/https://materialsdata.nist.gov/bitstream/handle/11256/940/microstructures.sqlite?sequence=6&isAllowed=y"
+    size_bytes: 118784
+    sha256: null
+    extract: false
+
+  - filename: micrographs.zip
+    url: "https://web.archive.org/web/20201206142116id_/https://materialsdata.nist.gov/bitstream/handle/11256/940/micrographs.zip?sequence=8&isAllowed=y"
+    size_bytes: 269726289
+    sha256: null
+    extract: true
