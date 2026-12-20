@@ -91,3 +91,27 @@ def test_parallel_matches_serial(separable):
         fs, images, splits, scheme="grouped", classes=CLASSES, c_grid=C_GRID, n_jobs=2
     )
     pd.testing.assert_frame_equal(serial.fold_metrics, parallel.fold_metrics)
+
+
+def test_final_probe_uses_all_images_and_the_grid(separable):
+    from dferrite.train.cv import fit_final_probe
+
+    fs, images, _ = separable
+    probe = fit_final_probe(fs, images, classes=CLASSES, c_grid=C_GRID, seed=0)
+    assert probe.C in C_GRID
+    assert probe.temperature > 0
+    assert probe.n_images == len(images)
+    assert probe.n_rows == len(fs.X)
+    assert set(probe.inner_scores) == set(C_GRID)
+    assert list(probe.model.classes_) == sorted(CLASSES)
+    again = fit_final_probe(fs, images, classes=CLASSES, c_grid=C_GRID, seed=0)
+    np.testing.assert_array_equal(probe.model[-1].coef_, again.model[-1].coef_)
+
+
+def test_final_probe_drops_other_classes(separable):
+    from dferrite.train.cv import fit_final_probe
+
+    fs, images, _ = separable
+    probe = fit_final_probe(fs, images, classes=["a", "b"], c_grid=C_GRID)
+    assert probe.n_images == (images["label"] != "c").sum()
+    assert list(probe.model.classes_) == ["a", "b"]

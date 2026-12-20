@@ -1,0 +1,133 @@
+{
+  "name": "resnet18_logreg_v1",
+  "created": "2026-12-20",
+  "git_commit": "cb477b1fec5caf2e0cb899f7ea6c297814a54a4a",
+  "task": "primary microconstituent classification of SEM micrographs (UHCSDB)",
+  "classes": [
+    "spheroidite",
+    "network",
+    "spheroidite+widmanstatten",
+    "pearlite",
+    "pearlite+spheroidite"
+  ],
+  "backbone": {
+    "timm_name": "resnet18.a1_in1k",
+    "hf_repo": "timm/resnet18.a1_in1k",
+    "revision": "491b427b45c94c7fb0e78b5474cc919aff584bbf",
+    "weights_sha256": "80c49dee3da4822c009c5a7fe591e9223c5a2cfcf95a4067ca4dfb5a7b89c612",
+    "frozen": true,
+    "embedding": "global average pool (num_classes=0), eval mode"
+  },
+  "preprocessing": {
+    "grayscale": true,
+    "crop": {
+      "top": 0,
+      "bottom": 38,
+      "left": 0,
+      "right": 0
+    },
+    "patch_size": 224,
+    "patch_grid": "fewest patches covering the usable area, evenly spaced (3x3 for 645x484)",
+    "resolution": "native, no resizing",
+    "channels": "grey replicated to 3, ImageNet mean/std of the backbone",
+    "aggregation": "mean of patch softmax probabilities per image"
+  },
+  "classifier": {
+    "type": "StandardScaler + LogisticRegression(lbfgs, class_weight=balanced)",
+    "C": 0.01,
+    "C_grid": [
+      0.01,
+      0.1,
+      1.0,
+      10.0
+    ],
+    "C_selection": "grouped 3-fold CV on all images, image-level macro-F1, seed 0",
+    "inner_macro_f1": {
+      "0.01": 0.7612652873803563,
+      "0.1": 0.7408124513566778,
+      "1.0": 0.741022791767328,
+      "10.0": 0.7217131016699424
+    }
+  },
+  "temperature": {
+    "value": 0.6136411091580023,
+    "fitted_value": 0.6136411091580023,
+    "applied": true,
+    "rule": "applied only if it lowered the mean ECE in the E3 cross-validation",
+    "cv_ece_change": {
+      "mean": -0.024244764688211736,
+      "std": 0.01898312388130669,
+      "folds_improved": 13,
+      "folds": 15
+    }
+  },
+  "training_data": {
+    "dataset": "uhcsdb",
+    "n_images": 759,
+    "n_patches": 6831,
+    "n_samples": 43,
+    "images_per_class": {
+      "spheroidite": 374,
+      "network": 174,
+      "pearlite": 93,
+      "spheroidite+widmanstatten": 80,
+      "pearlite+spheroidite": 38
+    },
+    "patch_index_sha256": "42332326885bf57081b4fe8ad2c500865d16fc0ba149926e1e0566fae051b05a"
+  },
+  "declared_performance": {
+    "source": "E3 primary results: repeated grouped 5-fold CV by sample, seeds 0-2, 15 folds",
+    "note": "mean \u00b1 std across folds; std is fold-to-fold variability, not a confidence interval",
+    "metrics": {
+      "balanced_accuracy": {
+        "mean": 0.7582533384765688,
+        "std": 0.08767211359722728
+      },
+      "macro_f1": {
+        "mean": 0.7523029964603326,
+        "std": 0.07909031668749673
+      },
+      "accuracy": {
+        "mean": 0.8679969981633981,
+        "std": 0.04670289190321369
+      },
+      "ece": {
+        "mean": 0.09351319113725354,
+        "std": 0.02279446179630809
+      },
+      "ece_calibrated": {
+        "mean": 0.0692684264490418,
+        "std": 0.014560144381563148
+      },
+      "brier": {
+        "mean": 0.19826750782115438,
+        "std": 0.053833741405762
+      },
+      "f1[spheroidite]": {
+        "mean": 0.900178281186699,
+        "std": 0.03515169732122602
+      },
+      "f1[network]": {
+        "mean": 0.983642749458076,
+        "std": 0.02038071163948281
+      },
+      "f1[spheroidite+widmanstatten]": {
+        "mean": 0.5439141173692129,
+        "std": 0.12526736441398764
+      },
+      "f1[pearlite]": {
+        "mean": 0.9006665724429552,
+        "std": 0.10222395278916972
+      },
+      "f1[pearlite+spheroidite]": {
+        "mean": 0.4331132618447196,
+        "std": 0.28071594157910973
+      }
+    }
+  },
+  "versions": {
+    "python": "3.11.6",
+    "scikit-learn": "1.9.1",
+    "numpy": "2.4.6"
+  }
+}

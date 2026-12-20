@@ -185,6 +185,51 @@ def _run_fold(
         return metrics, preds, mag_table
 
 
+@dataclass
+class FinalProbe:
+    """A probe fitted on every image with the E3 procedure (for deployment)."""
+
+    model: Pipeline
+    C: float
+    temperature: float
+    inner_scores: dict[float, float]
+    n_images: int
+    n_rows: int
+
+
+def fit_final_probe(
+    fs: FeatureSet,
+    images: pd.DataFrame,
+    *,
+    classes: list[str],
+    c_grid: tuple[float, ...],
+    seed: int = 0,
+) -> FinalProbe:
+    """Apply the E3 procedure to all images: grouped CV for C and temperature, then refit.
+
+    The same steps as one outer fold of :func:`run_nested_cv`, with every image as the
+    training set. Performance must be quoted from the cross-validation, never from this fit.
+
+    Args:
+        fs: Features and model factory.
+        images: Manifest rows; images of other classes are dropped.
+        classes: Label set.
+        c_grid: Candidate regularisation strengths.
+        seed: Seed of the grouped 3-fold assignment used to choose C.
+
+    Returns:
+        The fitted probe with its C, temperature and inner-CV scores.
+    """
+    images = images[images["label"].isin(classes)].reset_index(drop=True)
+    rows = np.isin(fs.row_files, images["filename"].to_numpy())
+    label_of = dict(zip(images["filename"], images["label"], strict=True))
+    y_rows = np.array([label_of[f] for f in fs.row_files[rows]])
+    with threadpool_limits(1):
+        best_c, temperature, scores = _select_c(fs, images, rows, y_rows, classes, c_grid, seed)
+        model = fs.model_factory(best_c).fit(fs.X[rows], y_rows)
+    return FinalProbe(model, best_c, temperature, scores, len(images), int(rows.sum()))
+
+
 def run_nested_cv(
     fs: FeatureSet,
     images: pd.DataFrame,
