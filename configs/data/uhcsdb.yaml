@@ -5,10 +5,11 @@
 # Files are fetched from Internet Archive snapshots of the original bitstreams (2020-12-06).
 # NIST published no checksums: `size_bytes` matches the size listed on the NIST item page;
 # `sha256` is computed from our own download and pinned for reproducibility.
+# All paths are relative to the data root (default: ./data).
 
 name: uhcsdb
 source: uhcsdb
-raw_dir: raw/uhcsdb            # relative to the data root (default: ./data)
+raw_dir: raw/uhcsdb
 
 files:
   - filename: microstructures.sqlite
@@ -22,3 +23,36 @@ files:
     size_bytes: 269726289
     sha256: "18bd7f00836a8a927a5d604f35072e3eb71284031b588b749da135e05d05956b"
     extract: true
+
+# --- Generic part: everything below is what any dataset must declare. ---
+
+image_root: raw/uhcsdb                  # manifest filenames are relative to this
+manifest: processed/uhcsdb/labels.csv
+
+classes:
+  - spheroidite
+  - network
+  - spheroidite+widmanstatten
+  - pearlite
+  - pearlite+spheroidite
+
+excluded_classes:
+  martensite: "only 2 samples: grouped CV would train on one sample and validate on the other"
+  pearlite+widmanstatten: "only 8 images with a known sample (5 samples, 1-3 images each)"
+
+# Region removed before patching. UHCSDB: rows 484-521 are the SEM data bar, which prints
+# magnification, detector and often the sample name (a direct label leak).
+crop:
+  top: 0
+  bottom: 38
+  left: 0
+  right: 0
+
+splits:
+  output: processed/uhcsdb/splits.csv
+  n_splits: 5
+  seeds: [0, 1, 2]
+
+patches:
+  output: processed/uhcsdb/patches.csv
+  size: 224
