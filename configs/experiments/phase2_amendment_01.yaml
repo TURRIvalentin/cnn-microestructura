@@ -3,7 +3,8 @@
 
 amendment: 1
 date: 2026-12-20
-status: proposed                                 # not executed until the project owner approves
+status: approved                                 # approved by the project owner on 2026-12-20; executed
+approved_on: 2026-12-20
 type: exploratory                                # does not replace or modify any primary result
 amends: configs/experiments/phase2_preregistration.yaml
 
