@@ -9,7 +9,8 @@ Dataset-agnostic CNN pipeline to classify steel microstructures in SEM micrograp
 Development uses the **Ultrahigh Carbon Steel Micrographs** dataset (UHCSDB, NIST handle
 [11256/940](http://hdl.handle.net/11256/940)), licensed under
 [Creative Commons Attribution 3.0 United States (CC BY 3.0 US)](http://creativecommons.org/licenses/by/3.0/us/).
-The data is **not** redistributed in this repository; `scripts/download_data.py` fetches it.
+The data is **not** redistributed in this repository; `scripts/download_data.py` fetches it and
+the data pipeline is listed in [docs/DATA.md](docs/DATA.md#reproduce).
 See [docs/DATA.md](docs/DATA.md) for provenance and integrity details.
 
 If you use this data, cite:
