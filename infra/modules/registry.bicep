@@ -1,4 +1,4 @@
-// Azure Container Registry Basic: no admin user, pulled by the app's managed identity.
+// Azure Container Registry Basic: no admin user (Basic has no anonymous pull), pulled by the app's managed identity.
 
 param location string
 param name string
@@ -16,7 +16,6 @@ resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
   }
   properties: {
     adminUserEnabled: false
-    anonymousPullEnabled: false
     publicNetworkAccess: 'Enabled'
   }
 }

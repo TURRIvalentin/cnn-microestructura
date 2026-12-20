@@ -134,5 +134,5 @@ output modelsAccountName string = storage.outputs.modelsAccountName
 output webAccountName string = storage.outputs.webAccountName
 output demoOrigin string = demoOrigin
 output keyVaultName string = vault.outputs.name
-output appName string = deployApp ? containerApp.outputs.name : ''
-output appFqdn string = deployApp ? containerApp.outputs.fqdn : ''
+output appName string = deployApp ? containerApp!.outputs.name : ''
+output appFqdn string = deployApp ? containerApp!.outputs.fqdn : ''
