@@ -13,20 +13,19 @@ from __future__ import annotations
 import argparse
 import sqlite3
 from collections import Counter
+from contextlib import closing
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 from PIL import Image
 
-EXCLUDED_TABLES = {"user"}  # personal data: never read
-
-
-def connect_read_only(db_path: Path) -> sqlite3.Connection:
-    """Open a SQLite database in read-only mode (URI ``mode=ro`` + ``query_only``)."""
-    conn = sqlite3.connect(f"file:{db_path.resolve().as_posix()}?mode=ro", uri=True)
-    conn.execute("PRAGMA query_only = ON")
-    return conn
+from dferrite.data.uhcsdb import (
+    PERSONAL_DATA_TABLES,
+    connect_read_only,
+    parse_magnification,
+    read_micrographs,
+)
+from dferrite.eval.stats import cramers_v, magnification_bin
 
 
 def describe_tables(conn: sqlite3.Connection) -> None:
@@ -34,22 +33,12 @@ def describe_tables(conn: sqlite3.Connection) -> None:
     names = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")]
     print("== tables")
     for name in sorted(names):
-        if name in EXCLUDED_TABLES:
+        if name in PERSONAL_DATA_TABLES:
             print(f"  {name}: (excluded: personal data, not inspected)")
             continue
         cols = [r[1] for r in conn.execute(f"PRAGMA table_info('{name}')")]
         (count,) = conn.execute(f"SELECT COUNT(*) FROM '{name}'").fetchone()
         print(f"  {name}: {count} rows | columns: {', '.join(cols)}")
-
-
-def cramers_v(table: pd.DataFrame) -> float:
-    """Bias-uncorrected Cramér's V of a contingency table (0 = independent, 1 = determined)."""
-    observed = table.to_numpy(dtype=float)
-    n = observed.sum()
-    expected = observed.sum(1, keepdims=True) * observed.sum(0, keepdims=True) / n
-    chi2 = ((observed - expected) ** 2 / np.where(expected == 0, 1, expected)).sum()
-    k = min(observed.shape) - 1
-    return float(np.sqrt(chi2 / (n * k))) if k > 0 else float("nan")
 
 
 def main() -> None:
@@ -59,17 +48,11 @@ def main() -> None:
     args = parser.parse_args()
     pd.set_option("display.width", 200, "display.max_columns", 50, "display.max_rows", 200)
 
-    conn = connect_read_only(args.raw_dir / "microstructures.sqlite")
-    describe_tables(conn)
-
-    # Explicit column list: no contributor fields, no join with the user table.
-    micro = pd.read_sql_query(
-        "SELECT micrograph_id, path, micron_bar, micron_bar_units, micron_bar_px, "
-        "magnification, detector, sample_key, primary_microconstituent FROM micrograph",
-        conn,
-    )
-    samples = pd.read_sql_query("SELECT * FROM sample", conn)
-    conn.close()
+    # The connection denies any read of the personal-data table (SQLite authorizer).
+    with closing(connect_read_only(args.raw_dir / "microstructures.sqlite")) as conn:
+        describe_tables(conn)
+        micro = read_micrographs(conn)
+        samples = pd.read_sql_query("SELECT * FROM sample", conn)
 
     label = micro["primary_microconstituent"].replace("", pd.NA)
     micro = micro.assign(label=label)
@@ -98,12 +81,8 @@ def main() -> None:
         "\nraw magnification formats:",
         raw_mag.str.replace(r"\d", "#", regex=True).value_counts(dropna=False).to_dict(),
     )
-    mag = pd.to_numeric(raw_mag.str.strip().str.rstrip("xX"), errors="coerce")
-    mag_bin = pd.cut(
-        mag,
-        bins=[0, 200, 1000, 3000, 10000, np.inf],
-        labels=["<200x", "200-1000x", "1000-3000x", "3000-10000x", ">10000x"],
-    )
+    mag = parse_magnification(raw_mag)
+    mag_bin = magnification_bin(mag)
     labeled = labeled.assign(
         mag_x=mag,
         mag_bin=mag_bin.astype("string").fillna("NA"),
@@ -115,12 +94,12 @@ def main() -> None:
         table = pd.crosstab(labeled["label"], labeled[col])
         known = table.drop(columns="NA", errors="ignore")
         print(
-            f"\n== class x {col}  (Cramér's V = {cramers_v(table):.2f} with NA, "
+            f"\n== class x {col}  (bias-corrected Cramér's V = {cramers_v(table):.2f} with NA, "
             f"{cramers_v(known):.2f} without NA)"
         )
         print(table.to_string())
         print("row-normalized (%):")
-        print((table.div(table.sum(1), axis=0) * 100).round(0).astype(int).to_string())
+        print((table.div(table.sum(axis=1), axis=0) * 100).round(0).astype(int).to_string())
 
     no_sample = labeled["sample_key"].isna()
     print("\n== micrographs without sample_key, by magnification bin:")
