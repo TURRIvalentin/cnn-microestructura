@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 6 * * 1" # weekly, so new advisories surface without new commits
 
 permissions:
   contents: read
@@ -24,10 +26,10 @@ jobs:
           python-version: "3.11"
           cache: pip
 
-      - name: Install (core + dev only; no torch, no data)
+      - name: Install (core + api + dev; no torch, no data, no model)
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
+          python -m pip install -e ".[dev,api]"
 
       - name: Ruff lint
         run: ruff check .
@@ -35,5 +37,66 @@ jobs:
       - name: Ruff format check
         run: ruff format --check .
 
-      - name: Pytest
+      - name: Pytest (slow parity test skips without the exported model)
         run: python -m pytest -q
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install pip-audit
+        run: |
+          python -m pip install --upgrade pip setuptools
+          python -m pip install pip-audit
+
+      - name: Audit the API image lock (what ships)
+        run: pip-audit -r requirements/api.lock.txt --disable-pip --no-deps --progress-spinner off
+
+      - name: Audit the CI environment (core + api + dev)
+        run: |
+          python -m pip install -e ".[dev,api]"
+          pip-audit --skip-editable --progress-spinner off
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: lint-and-test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (no push)
+        run: docker build -t dferrite-api:ci .
+
+      - name: Image size and contents
+        run: |
+          docker image ls dferrite-api:ci
+          docker run --rm --entrypoint python dferrite-api:ci -c "
+          import importlib.util as u, os
+          heavy = [m for m in ('torch', 'pandas', 'sklearn', 'multipart', 'pip') if u.find_spec(m)]
+          assert not heavy, heavy
+          assert os.getuid() == 10001
+          print('no heavy or build packages; non-root')"
+
+      - name: Smoke test without a model (read-only filesystem)
+        run: |
+          docker run -d --name api -p 8000:8000 --read-only --tmpfs /tmp dferrite-api:ci
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/health || true)
+            [ "$code" = "503" ] && break
+            sleep 1
+          done
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/health)" = "503"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: image/png' \
+            --data-binary 'x' localhost:8000/predict)" = "503"
+          docker logs api
+
+      - name: Stop container
+        if: always()
+        run: docker rm -f api || true
