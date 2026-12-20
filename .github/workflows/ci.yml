@@ -57,7 +57,7 @@ jobs:
           python -m pip install pip-audit
 
       - name: Audit the API image lock (what ships)
-        run: pip-audit -r requirements/api.lock.txt --disable-pip --no-deps --progress-spinner off
+        run: pip-audit -r requirements/api.lock.txt --disable-pip --require-hashes --progress-spinner off
 
       - name: Audit the CI environment (core + api + dev)
         run: |
@@ -79,22 +79,27 @@ jobs:
           docker image ls dferrite-api:ci
           docker run --rm --entrypoint python dferrite-api:ci -c "
           import importlib.util as u, os
-          heavy = [m for m in ('torch', 'pandas', 'sklearn', 'multipart', 'pip') if u.find_spec(m)]
+          banned = ('torch', 'pandas', 'sklearn', 'multipart', 'pip', 'setuptools')
+          heavy = [m for m in banned if u.find_spec(m)]
           assert not heavy, heavy
           assert os.getuid() == 10001
           print('no heavy or build packages; non-root')"
 
       - name: Smoke test without a model (read-only filesystem)
         run: |
-          docker run -d --name api -p 8000:8000 --read-only --tmpfs /tmp dferrite-api:ci
+          key="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+          docker run -d --name api -p 8000:8000 --read-only --tmpfs /tmp \
+            -e DEMO_ENABLED=true -e API_KEYS="$key" dferrite-api:ci
           for i in $(seq 1 30); do
             code=$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/health || true)
             [ "$code" = "503" ] && break
             sleep 1
           done
-          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/health)" = "503"
-          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: image/png' \
-            --data-binary 'x' localhost:8000/predict)" = "503"
+          status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          test "$(status localhost:8000/health)" = "503"
+          test "$(status -X POST -H 'Content-Type: image/png' --data-binary x localhost:8000/predict)" = "401"
+          test "$(status -X POST -H 'Content-Type: image/png' --data-binary x localhost:8000/demo/predict)" = "503"
+          test "$(status localhost:8000/docs)" = "404"
           docker logs api
 
       - name: Stop container
