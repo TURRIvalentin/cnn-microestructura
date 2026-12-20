@@ -13,8 +13,9 @@ Only NumPy is needed to load it; ONNX Runtime is imported lazily by :class:`Onnx
 from __future__ import annotations
 
 import hashlib
+import io
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,7 @@ from typing import Any
 import numpy as np
 
 ONNX_FILE, HEAD_FILE, META_FILE = "model.onnx", "head.npz", "model.json"
+BUNDLE_FILES = (ONNX_FILE, HEAD_FILE, META_FILE)
 
 Backbone = Callable[[np.ndarray], np.ndarray]
 
@@ -33,6 +35,27 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def sha256_bytes(data: bytes) -> str:
+    """SHA-256 hex digest of in-memory bytes."""
+    return hashlib.sha256(data).hexdigest()
+
+
+def verify_files(files: Mapping[str, bytes], expected: Mapping[str, str]) -> None:
+    """Check every expected file is present and matches its SHA-256.
+
+    Raises:
+        ValueError: A file is missing or its digest differs (all problems listed).
+    """
+    problems = []
+    for name, digest in expected.items():
+        if name not in files:
+            problems.append(f"{name} missing")
+        elif sha256_bytes(files[name]) != digest.lower():
+            problems.append(f"{name} SHA-256 mismatch")
+    if problems:
+        raise ValueError("model bundle verification failed: " + "; ".join(problems))
 
 
 @dataclass(frozen=True)
@@ -75,18 +98,34 @@ class ModelBundle:
 
     @classmethod
     def load(cls, directory: Path) -> ModelBundle:
-        """Load a bundle and verify the ONNX file against the SHA-256 in ``model.json``.
+        """Load a bundle directory (see :meth:`from_bytes` for the checks).
 
         Raises:
             FileNotFoundError: A bundle file is missing.
-            ValueError: The ONNX file does not match its recorded SHA-256.
+            ValueError: A file does not match its SHA-256 in ``model.json``.
         """
-        meta = json.loads((directory / META_FILE).read_text(encoding="utf-8"))
-        onnx_sha = sha256_file(directory / ONNX_FILE)
-        expected = meta.get("onnx", {}).get("sha256")
-        if expected != onnx_sha:
+        return cls.from_bytes({name: (directory / name).read_bytes() for name in BUNDLE_FILES})
+
+    @classmethod
+    def from_bytes(cls, files: Mapping[str, bytes]) -> ModelBundle:
+        """Build a bundle from in-memory files, checking them against ``model.json``.
+
+        ``model.onnx`` must match ``model.json["onnx"]["sha256"]``; ``head.npz`` must match
+        ``model.json["head"]["sha256"]`` when it is recorded. The head is read without
+        pickle support.
+
+        Raises:
+            KeyError: A bundle file is missing.
+            ValueError: A file does not match its recorded SHA-256.
+        """
+        meta = json.loads(files[META_FILE].decode("utf-8"))
+        onnx_sha = sha256_bytes(files[ONNX_FILE])
+        if meta.get("onnx", {}).get("sha256") != onnx_sha:
             raise ValueError(f"{ONNX_FILE} SHA-256 {onnx_sha} does not match model.json")
-        with np.load(directory / HEAD_FILE, allow_pickle=False) as h:
+        head_expected = meta.get("head", {}).get("sha256")
+        if head_expected is not None and head_expected != sha256_bytes(files[HEAD_FILE]):
+            raise ValueError(f"{HEAD_FILE} SHA-256 does not match model.json")
+        with np.load(io.BytesIO(files[HEAD_FILE]), allow_pickle=False) as h:
             domain = DomainStats(
                 embedding_mean=h["embedding_mean"],
                 embedding_precision=h["embedding_precision"],
@@ -121,14 +160,18 @@ class ModelBundle:
 class OnnxBackbone:
     """ONNX Runtime session mapping normalised patches to feature maps."""
 
-    def __init__(self, path: Path, *, threads: int = 0, batch_size: int = 16) -> None:
-        """Open the session (CPU provider; ``threads=0`` lets ONNX Runtime decide)."""
+    def __init__(self, model: Path | bytes, *, threads: int = 0, batch_size: int = 16) -> None:
+        """Open the session from a file or in-memory bytes (CPU provider).
+
+        ``threads=0`` lets ONNX Runtime decide the intra-op thread count.
+        """
         import onnxruntime as ort
 
         options = ort.SessionOptions()
         options.intra_op_num_threads = threads
+        source = model if isinstance(model, bytes) else str(model)
         self.session = ort.InferenceSession(
-            str(path), sess_options=options, providers=["CPUExecutionProvider"]
+            source, sess_options=options, providers=["CPUExecutionProvider"]
         )
         self.input_name = self.session.get_inputs()[0].name
         self.batch_size = batch_size
