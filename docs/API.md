@@ -152,7 +152,10 @@ declared performance stays the pre-registered one.
 
 Warnings are heuristics fixed at export time from the training data and from the Phase 2–3
 analyses (`scripts/export_model.py`, stored in `model.json`). They are **not** an
-out-of-distribution detector: an image can be outside the domain and raise none.
+out-of-distribution detector: an image can be outside the domain and raise none. Example
+(2026-12-20): a synthetic 645×522 image of uniform random grey levels, sent without
+magnification, is classified `spheroidite` with confidence 0.80 and only the
+`magnification_unknown` warning.
 
 | code | fires when | threshold source |
 |---|---|---|
@@ -178,6 +181,13 @@ out-of-distribution detector: an image can be outside the domain and raise none.
   class: no client address, key or query string (checked by
   `tests/test_api_protection.py::test_logs_hold_no_key_ip_or_query`). The uvicorn access log
   is disabled in the image. The client IP is used in memory only, for the demo rate limit.
+- Optional telemetry (Application Insights) sends one item per request with the route
+  template (never the raw URL or query), status, duration and predicted class; the client IP
+  field is forced to `0.0.0.0` (checked by `tests/test_telemetry.py`).
+- ONNX Runtime's own usage telemetry is disabled (`ORT_DISABLE_TELEMETRY=1`, set in the
+  image and by the code before the runtime starts). Without it, onnxruntime 1.32.0 opened an
+  HTTPS connection to a Microsoft endpoint at session creation; with it, a check of the
+  container's network table during start-up and three predictions saw no outbound connection.
 - The container runs as a non-root user and works with a read-only root filesystem.
 
 ## Running locally with Docker
@@ -221,6 +231,7 @@ is about 115 MB compressed and 350 MB unpacked. A prediction for a 645×522 imag
 | `ONNX_THREADS` | 0 | ONNX Runtime intra-op threads (0 = automatic) |
 | `MAX_CONCURRENT` | 2 | predictions computed at once per replica |
 | `BODY_TIMEOUT_S`, `PREDICT_TIMEOUT_S`, `QUEUE_TIMEOUT_S` | 15, 10, 5 | timeouts |
+| `APPLICATIONINSIGHTS_CONNECTION_STRING` | unset | send request telemetry to Application Insights |
 
 The image runs a single uvicorn worker with `--limit-concurrency 8` and
 `--timeout-keep-alive 5`.

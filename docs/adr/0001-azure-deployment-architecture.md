@@ -94,3 +94,31 @@ The trade-off is owning about 80 lines of client code, covered by tests against 
 - Teardown is `az group delete` on the resource group (destructive; only with the owner's
   confirmation); Key Vault purge protection keeps the vault name reserved for its retention
   period.
+
+## Amendment 1 (2026-12-20): details settled while writing the Bicep and the workflow
+
+- **Key Vault without purge protection.** Soft delete is kept (7 days) but purge protection
+  is off, so the temporary-deployment strategy of ADR 0002 (teardown, then redeploy with the
+  same names) works; `teardown.sh` purges the vault. The vault's only secret is the API key
+  list, which is regenerated for each window. This replaces "soft delete + purge
+  protection" in the table above.
+- **Deployment identity in its own resource group** (`rg-dferrite-cicd`), so deleting the
+  application group does not delete the OIDC trust.
+- **Two deployment stages.** The container app references the Key Vault secret `api-keys`
+  and downloads the model at start-up, so both must exist before the app does: stage
+  `infra` creates everything except the app; the owner then sets the key and uploads the
+  model; stage `full` adds the image, the app and the demo page. The first stage also lets
+  role assignments propagate before the app needs them.
+- **Demo page on a static website** in a second storage account, enabled and filled by the
+  workflow with Entra ID (data-plane operations are outside Bicep). The page polls
+  `/health` and shows a cold-start message while the app scales from zero; it must not be
+  served by the app itself, or nothing could be shown while the app sleeps.
+- **Telemetry without the Azure SDK.** `dferrite.api.telemetry` posts `RequestData` items
+  to the Application Insights ingestion endpoint (`/v2.1/track`) with the connection string,
+  from a bounded in-memory queue (items are dropped rather than blocking requests). Items
+  carry the route template, status, duration and predicted class only; the client IP tag
+  is forced to `0.0.0.0`. The connection string is a Container Apps secret. Entra ID
+  authentication for ingestion (local auth disabled) is a possible later hardening.
+- **Ingress settings:** single active revision; liveness on the TCP port, readiness on
+  `/health` (a replica without a verified model never receives traffic); HTTP scale rule at
+  10 concurrent requests; 0.5 vCPU / 1 GiB; `ONNX_THREADS=1`.

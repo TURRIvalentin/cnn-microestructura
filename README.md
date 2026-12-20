@@ -27,7 +27,8 @@ domain warnings: `GET /health` (public), `POST /predict` (raw image body, `X-API
 `POST /demo/predict` (keyless, strict limits, for the web demo). The model is not in the
 repository or the image: it is mounted at runtime or downloaded into memory from Azure Blob
 Storage and checked by SHA-256. See [docs/API.md](docs/API.md), the
-[model card](docs/MODEL_CARD.md) and the deployment decisions in [docs/adr/](docs/adr/).
+[model card](docs/MODEL_CARD.md), the deployment guide [docs/DEPLOY.md](docs/DEPLOY.md) and
+the decisions in [docs/adr/](docs/adr/).
 
 ```bash
 export DFERRITE_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"

@@ -6,6 +6,11 @@
   without the owner's explicit confirmation. The work stops before the first deploy to review
   the `what-if` output.
 
+## Status (2026-12-20)
+
+5.0–5.5 done (code, Bicep, demo page, scripts and workflow written and tested locally;
+nothing created in Azure). Next: 5.6, by the owner.
+
 ## Stages
 
 | stage | content | touches Azure? |
@@ -30,7 +35,7 @@ Set in ADR 0002 before deployment; not tuned afterwards without a dated amendmen
 
 ## Pending from the owner
 
-- Monthly budget amount (the owner's example: USD 15) and the alert e-mail. Both are passed as
-  deploy parameters through GitHub repository secrets, never committed.
+- Monthly budget amount and alert e-mail: the owner stores them as GitHub repository secrets
+  (`BUDGET_AMOUNT`, `ALERT_EMAIL`); they are never committed or written in chat.
 - Azure CLI installation on the owner's machine (`winget install -e --id Microsoft.AzureCLI`),
   needed for the bootstrap in 5.6.

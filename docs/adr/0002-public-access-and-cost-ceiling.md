@@ -80,6 +80,76 @@ Prices from the Azure Retail Prices API, `eastus2`, consumption, retrieved 2026-
   environment, the expected cost becomes ≈ USD 78/month and the design must be revisited with
   the owner before deploying.
 
+### Alternatives if the environment meter applies to Consumption
+
+*Added 2026-12-20 at the owner's request.* If the pricing calculator shows the "Environment
+Management Hour" meter for a Consumption-only environment, these are the options. Prices:
+Azure Retail Prices API (`prices.azure.com/api/retail/prices`), region `eastus2`, consumption,
+retail USD, retrieved **2026-12-20**; months of 730 h. The registry (ACR Basic, ≈ 5.07/month)
+is needed by all three and is not included in the table.
+
+| | Container Apps (Consumption) | App Service **B1** Linux | Container Instances |
+|---|---|---|---|
+| unit prices | vCPU 0.000024/s, GiB 0.000003/s active; requests 0.40/M after 2 M; environment meter 0.10/h *if it applies* | plan 0.017/h (1 core, 1.75 GB) | vCPU 0.0405/h, memory 0.00445/GB·h |
+| idle base, no traffic | ≈ 0 (scale to zero), **or ≈ 73.0 with the environment meter** | **≈ 12.4** (the plan bills while it exists, even with the app stopped) | ≈ 32.8 for 1 vCPU / 1 GB running; 0 while the group is stopped |
+| busy (always serving) | up to ≈ 73.4 compute for 2 × 0.5 vCPU / 1 GiB (after the free grant), + 73.0 if the meter applies, + requests | ≈ 12.4 for one instance (manual scale to 3: ≈ 37.2) | ≈ 32.8 (no autoscale) |
+| per-request charges | yes | no | no |
+| scale to zero / cold start | yes / 10–40 s | no / none | no (stop and start by hand) |
+| HTTPS, managed identity | managed HTTPS; identity endpoint used by the app | managed HTTPS; **same identity endpoint protocol** (`IDENTITY_ENDPOINT`/`IDENTITY_HEADER`), so the Blob loader works unchanged | no managed TLS: needs a TLS sidecar or a proxy in front; managed identity available |
+| fit for this demo | best if the meter does not apply | **fallback of choice if it does**: fixed, flood-proof cost (a flood degrades the service but does not raise the bill), no cold start | worst: more expensive than B1 and more work for TLS |
+
+Recommendation: keep Container Apps if the meter does not apply to Consumption; otherwise
+switch to App Service B1 (Linux, custom container from ACR, one instance), whose fixed cost
+(≈ USD 17.5/month with the registry) also removes the request-charge risk above. The switch
+touches only the hosting module in Bicep and the deploy workflow; the image and the app are
+unchanged. Either way, a temporary deployment (below) divides these monthly figures by the
+fraction of the month the demo is up.
+
+### Optional flood mitigation: Cloudflare Free in front
+
+A free Cloudflare plan can absorb floods before they reach Azure, so they are not billed as
+Container Apps requests. Facts from the Cloudflare documentation (checked 2026-12-20):
+standard unmetered DDoS protection (layers 3–7) is included on all plans; the Free plan has
+5 WAF custom rules and 1 rate limiting rule (counting by IP, 10 s period, 10 s mitigation
+timeout); on Free and Pro the zone must use Cloudflare as its primary DNS (full setup).
+
+What it would take, and its limits:
+- **A domain** whose DNS moves to Cloudflare (the `*.azurecontainerapps.io` and
+  `*.web.core.windows.net` hostnames cannot be proxied), a custom domain with a managed
+  certificate on the container app, and the demo page served under the same domain.
+- **Origin lockdown, otherwise attackers bypass Cloudflare** by calling the Azure hostname
+  directly: allow only Cloudflare's published ranges (15 IPv4 ranges in
+  `https://www.cloudflare.com/ips-v4`, plus IPv6) with the Container Apps ingress IP
+  restrictions, kept up to date when the list changes.
+- **Client IP:** Cloudflare appends the client to `X-Forwarded-For` and the ingress appends
+  Cloudflare's address, so `FORWARDED_HOPS` becomes 2.
+- The Free rate limiting rule (10 s window) is coarse; the app's per-IP limits stay.
+
+It is **optional and not part of the first deployment**: it needs a domain the project does
+not have yet, and it adds moving parts. It is the first step to take if the request alert
+fires or if the demo is promoted widely.
+
+### Temporary deployment strategy
+
+The demo does not need to be up all month. The intended mode is:
+
+1. **Bring it up for a promotion window** (for example while a post is fresh): run the
+   bootstrap (idempotent) and the deploy workflow.
+2. **Take it down afterwards** with `scripts/azure/teardown.sh`, which deletes the
+   application resource group (container app, environment, registry, storage, Key Vault,
+   monitoring, budget) and purges the soft-deleted Key Vault, so nothing keeps billing. The
+   deployment identity and its federated credential live in a separate resource group
+   (`rg-dferrite-cicd`, free) so the next window only needs the bootstrap and a deploy.
+3. **Between windows, for short pauses**, `scripts/azure/kill_switch.sh` disables the
+   ingress (no requests reach the app or are billed) while keeping everything deployed; the
+   registry (≈ USD 0.17/day) keeps billing.
+
+Costs then scale with the days the demo is online: at the expected rates, a two-week window
+costs about USD 2.5 on Container Apps (≈ USD 36 if the environment meter applies), or about
+USD 8 on App Service B1, registry included. To make redeploys clean, the Key Vault uses soft
+delete (7 days) **without purge protection** (amendment to ADR 0001): its only secret is the
+API key list, which is regenerated on each window.
+
 ### The budget warns; it does not stop spending
 
 An Azure budget only sends notifications when actual or forecast spend crosses a threshold;
