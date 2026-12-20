@@ -14,11 +14,11 @@ files:
   - filename: microstructures.sqlite
     url: "https://web.archive.org/web/20201206142113id_/https://materialsdata.nist.gov/bitstream/handle/11256/940/microstructures.sqlite?sequence=6&isAllowed=y"
     size_bytes: 118784
-    sha256: null
+    sha256: "665fbcabc89fcb5ece4adfe75f1236bac3f42d8a86ac0264dd10545efad71d44"
     extract: false
 
   - filename: micrographs.zip
     url: "https://web.archive.org/web/20201206142116id_/https://materialsdata.nist.gov/bitstream/handle/11256/940/micrographs.zip?sequence=8&isAllowed=y"
     size_bytes: 269726289
-    sha256: null
+    sha256: "18bd7f00836a8a927a5d604f35072e3eb71284031b588b749da135e05d05956b"
     extract: true
