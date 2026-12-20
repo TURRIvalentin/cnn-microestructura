@@ -1,0 +1,43 @@
+#!/bin/sh
+# commit-msg hook: enforce sole human authorship.
+#
+# Rejects the commit when
+#   1. the author or committer email differs from EXPECTED_EMAIL, or
+#   2. the message contains an AI co-author trailer or attribution line.
+#
+# Activate once per clone with:  git config core.hooksPath .githooks
+set -eu
+
+msg_file="$1"
+hooks_dir="$(git rev-parse --show-toplevel)/.githooks"
+# shellcheck source=authorship.conf
+. "$hooks_dir/authorship.conf"
+
+fail() {
+    printf 'commit-msg: %s\n' "$1" >&2
+    exit 1
+}
+
+ident_email() {
+    # "Name <email> 1700000000 -0300" -> "email"
+    git var "$1" | sed -n 's/.*<\([^>]*\)>.*/\1/p'
+}
+
+author_email="$(ident_email GIT_AUTHOR_IDENT)"
+committer_email="$(ident_email GIT_COMMITTER_IDENT)"
+
+[ "$author_email" = "$EXPECTED_EMAIL" ] \
+    || fail "author email '$author_email' is not '$EXPECTED_EMAIL'"
+[ "$committer_email" = "$EXPECTED_EMAIL" ] \
+    || fail "committer email '$committer_email' is not '$EXPECTED_EMAIL'"
+
+# Inspect only the real message: drop everything below the scissors line
+# (added by `git commit -v`, includes the diff) and comment lines.
+message="$(sed '/^# -\{24\} >8 -\{24\}$/,$d' "$msg_file" | grep -v '^#' || true)"
+
+if printf '%s\n' "$message" | grep -i -q -E "$COMMIT_MSG_FORBIDDEN"; then
+    matched="$(printf '%s\n' "$message" | grep -i -E "$COMMIT_MSG_FORBIDDEN")"
+    fail "message contains forbidden AI attribution: $matched"
+fi
+
+exit 0
