@@ -1,0 +1,96 @@
+# ADR 0001 — Azure deployment architecture
+
+- **Status:** accepted (2026-12-20)
+- **Phase:** 5
+- **Deciders:** project owner
+
+## Context
+
+Phase 4 produced a model-agnostic API image (FastAPI + ONNX Runtime, about 115 MB
+compressed) and a model bundle (`model.onnx`, `head.npz`, `model.json`, about 46 MB) that must
+never be committed or baked into the image. Phase 5 publishes a low-traffic demo on Azure,
+deployed from GitHub, with a small and predictable bill.
+
+Owner decisions (2026-12-20): region `eastus2`; Azure Container Registry Basic with managed
+identity; minimum replicas 0 and maximum 2; `/health` public; a keyless public demo with
+strict limits, API keys for programmatic use (see [ADR 0002](0002-public-access-and-cost-ceiling.md)).
+
+## Decision
+
+One resource group, everything declared in Bicep (`infra/`):
+
+| resource | configuration |
+|---|---|
+| User-assigned managed identity `id-dferrite-app` | the app's only identity; roles: `AcrPull` (registry), `Storage Blob Data Reader` (container `models` only), `Key Vault Secrets User` (vault) |
+| Azure Container Registry, Basic | admin user disabled; pulled with the managed identity |
+| Storage account (models) | private container `models`; `allowBlobPublicAccess=false`, `allowSharedKeyAccess=false`, TLS 1.2, HTTPS only |
+| Storage account (web) | static website (`$web`) for the demo page only; no model or data |
+| Key Vault, RBAC mode | soft delete + purge protection; secret `api-keys`; referenced as a Container Apps secret through the identity |
+| Log Analytics + Application Insights | workspace-based, 30-day retention, daily ingestion cap |
+| Container Apps environment (Consumption) + app | external HTTPS ingress only (`allowInsecure=false`); 0.5 vCPU / 1 GiB; min 0, max 2 replicas; HTTP scale rule; liveness/readiness probes on `/health` |
+| Budget on the resource group | alerts at 50/80/100 % of actual and 100 % of forecast spend |
+
+### Model loading and verification
+
+The image stays model-agnostic. At start-up the app:
+
+1. gets a token for `https://storage.azure.com/` from the Container Apps identity endpoint
+   (`IDENTITY_ENDPOINT` / `IDENTITY_HEADER`, `api-version=2019-08-01`, `client_id` of the
+   user-assigned identity);
+2. downloads the three bundle files **into memory** (no disk; works with a read-only root
+   filesystem) with a size cap, timeouts and retries;
+3. checks the SHA-256 of every file against `deploy/model.lock.json`, committed to git and
+   passed to the app as environment variables by Bicep (`loadJsonContent`);
+4. loads the bundle (which checks `model.onnx` and `head.npz` against `model.json` again).
+
+Any mismatch or failure leaves the model unloaded: `/health` answers 503, the readiness probe
+fails and no traffic is routed to that replica. After each deploy the workflow checks that
+`/health` reports the `onnx_sha256` of `model.lock.json`.
+
+*Why the identity endpoint over the Azure SDK:* two documented HTTP calls in the standard
+library avoid adding `azure-identity`/`azure-storage-blob` and their dependency tree
+(`msal`, `cryptography`, …) to a small image whose dependencies are audited and hash-pinned.
+The trade-off is owning about 80 lines of client code, covered by tests against a fake server.
+
+### GitHub → Azure (OIDC)
+
+- A second user-assigned identity, `id-dferrite-deploy`, with a federated credential for
+  `repo:TURRIvalentin/cnn-microestructura:ref:refs/heads/main`. No Azure secret is stored in
+  GitHub.
+- **Required reviewers are not available** for environments in private repositories outside
+  GitHub Enterprise ("If you are on a GitHub Free, GitHub Pro, or GitHub Team plan, required
+  reviewers are only available for public repositories", GitHub Docs, checked 2026-12-20).
+  The manual gate is therefore:
+  - `deploy.yml` runs only on `workflow_dispatch`, only from `main`, only for the repository
+    owner (`github.actor == github.repository_owner`);
+  - input `action` defaults to `what-if`, which only previews changes;
+  - `action: deploy` also requires input `confirm` to equal the commit's short SHA.
+- Roles of `id-dferrite-deploy`, scoped to the resource group: `Contributor`, and
+  `Role Based Access Control Administrator` **with a condition** that only allows assigning
+  `AcrPull`, `AcrPush`, `Storage Blob Data Reader`, `Storage Blob Data Contributor` and
+  `Key Vault Secrets User`.
+- The owner runs the one-time bootstrap (resource group, deploy identity, federated
+  credential, role assignments, API key and model upload) with their own `az login`. Claude
+  does not run any Azure command without the owner's explicit confirmation.
+
+### What is not used, and why
+
+- **Private endpoints / VNet:** they would add an hourly management charge and more resources;
+  the model is not secret (it can be reproduced from public data) and access is controlled by
+  Entra ID RBAC without shared keys.
+- **API Management / Front Door WAF:** fixed monthly cost far above the expected bill; the
+  limits live in the app (ADR 0002).
+- **Azure SDK in the image:** see above.
+
+## Consequences
+
+- Scale to zero means a cold start (image pull + model download + session creation, expected
+  10–40 s); the demo page shows a message while it waits (ADR 0002).
+- Rate limits are per replica (in memory); with at most 2 replicas the effective limit is at
+  most twice the configured value.
+- The OIDC trust is bound to the `main` branch, not to an environment; any workflow on `main`
+  could request the token, so only `deploy.yml` uses `azure/login`, and the repository stays
+  private with a single collaborator.
+- Teardown is `az group delete` on the resource group (destructive; only with the owner's
+  confirmation); Key Vault purge protection keeps the vault name reserved for its retention
+  period.
