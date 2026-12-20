@@ -17,6 +17,7 @@ import pandas as pd
 import yaml
 
 from dferrite.eval.metrics import pooled_confusion
+from dferrite.eval.report import md_table, pm
 from dferrite.eval.stats import MAGNIFICATION_BIN_LABELS
 
 PREREG = Path("configs/experiments/phase2_preregistration.yaml")
@@ -29,24 +30,6 @@ MODEL_LABEL = {
     "efficientnet_b0": "E3 EfficientNet-B0 (frozen)",
     "convnext_tiny": "E3 ConvNeXt-Tiny (frozen)",
 }
-
-
-def pm(values: pd.Series, digits: int = 3) -> str:
-    """Format ``mean ± std`` (ddof=1)."""
-    v = values.dropna()
-    if v.empty:
-        return "–"
-    return f"{v.mean():.{digits}f} ± {v.std(ddof=1):.{digits}f}"
-
-
-def md_table(frame: pd.DataFrame) -> str:
-    """Render a DataFrame as a GitHub Markdown table (no extra dependency)."""
-    cols = [str(c) for c in frame.columns]
-    lines = ["| " + " | ".join(cols) + " |", "|" + "|".join("---" for _ in cols) + "|"]
-    lines += [
-        "| " + " | ".join(str(v) for v in row) + " |" for row in frame.itertuples(index=False)
-    ]
-    return "\n".join(lines)
 
 
 def select(fm: pd.DataFrame, scheme: str, label_set: str) -> pd.DataFrame:
