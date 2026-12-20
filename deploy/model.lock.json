@@ -1,0 +1,18 @@
+{
+  "name": "resnet18_logreg_v1",
+  "version": "resnet18_logreg_v1",
+  "files": {
+    "model.onnx": {
+      "sha256": "3b32b2f2f874139ebfb533aed12c9f4251f94935759afdb6ac21d39be4c1f700",
+      "size_bytes": 44696113
+    },
+    "head.npz": {
+      "sha256": "14d0af4e2543b6bb9362fc079515b8027a9dc19fac07f43145f7c2773ab2fc0a",
+      "size_bytes": 1076156
+    },
+    "model.json": {
+      "sha256": "18eb6e898e2631e499c0b1e245f73d420ec75eec2045db9dc842e679fce49e69",
+      "size_bytes": 4971
+    }
+  }
+}
