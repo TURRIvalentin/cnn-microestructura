@@ -55,32 +55,113 @@ The database's `user` table contains contributor names and email addresses. The 
 database read-only and never queries, prints or exports that table; contributor fields are excluded
 from every derived file.
 
-## Known properties and pitfalls (from `scripts/inspect_uhcsdb.py`)
+## Known properties of the raw data (from `scripts/inspect_uhcsdb.py`)
 
 - **Images**: 961 files (915 TIFF grayscale `L`, 46 PNG palette `P`), all 645×522 px; every DB path
   maps to a file.
 - **SEM data bar**: rows 484–521 (38 px) are the microscope's data bar. Besides the scale bar it
   prints the magnification, detector and, in many images, the **sample/heat-treatment name**.
-  It must be cropped before any modelling (usable area: 645×484), otherwise a model can read
-  the answer.
+  It is cropped before patching (`crop.bottom: 38`; usable area 645×484), otherwise a model can
+  read the answer.
 - **Labels**: all 961 micrographs have `primary_microconstituent` (7 classes); labels are per image,
   and 39 of the 43 referenced samples contain images of more than one class.
-- **Missing sample**: 158 micrographs (16 %) have no `sample_key`; they cannot be assigned to a group
-  for leakage-free splitting without an explicit decision (see Phase 1 discussion).
-- **Magnification**: stored as free text (`1964X`, `1964x`, ...), 113 missing. The scale bar
-  (`micron_bar / micron_bar_px`, no missing values) is consistent with it
-  (magnification × µm/px ≈ 191 for 840 of 848 images), so pixel size is the reliable scale field.
-- **Confounding**: class and magnification are strongly associated (Cramér's V ≈ 0.60 on known
-  values): 87 % of `network` images are below 200x and 96 % of images below 200x are `network`.
-  Detector association is weaker (V ≈ 0.26). Both are checked again in the interpretability phase.
+- **Missing sample**: 158 micrographs (16 %) have no `sample_key`.
+- **Magnification**: stored as free text (`1964X`, `1964x`, ...), 113 missing. Pixel size from the
+  scale bar (`micron_bar / micron_bar_px`, unit-converted; no missing values) is consistent with
+  it: magnification × µm/px ≈ 190.7 for every image once `nm` units are converted.
+
+## From raw data to the manifest
+
+Decisions (agreed before modelling):
+
+1. **Images without `sample_id` are excluded.** They cannot be assigned to a group without risking
+   leakage: if they come from a sample that sits in another fold, train and validation would share
+   a sample.
+2. **Five classes are kept**: `spheroidite`, `network`, `spheroidite+widmanstatten`, `pearlite`,
+   `pearlite+spheroidite`. Excluded:
+   - `martensite`: only **2 samples**; grouped CV would train on one sample and validate on the
+     other, which measures nothing reliable.
+   - `pearlite+widmanstatten`: only **8 images with a known sample** (5 samples with 1–3 images
+     each).
+3. **Missing magnifications are imputed** from pixel size as `190.7 / um_per_px` (87 of the kept
+   images); `um_per_px` is kept as an optional column.
+
+Impact per original class (`data/processed/uhcsdb/exclusions.csv`):
+
+| Class | Images | No `sample_id` | Excluded class | **Kept** | Samples kept |
+|---|---:|---:|---:|---:|---:|
+| spheroidite | 374 | 0 | 0 | **374** | 32 |
+| network | 212 | 38 | 0 | **174** | 31 |
+| pearlite | 124 | 31 | 0 | **93** | 9 |
+| pearlite+spheroidite | 107 | 69 | 0 | **38** | 6 |
+| spheroidite+widmanstatten | 81 | 1 | 0 | **80** | 23 |
+| martensite | 36 | 0 | 36 | 0 | – |
+| pearlite+widmanstatten | 27 | 19 | 8 | 0 | – |
+| **Total** | **961** | **158** | **44** | **759** | **43** (distinct) |
+
+The exclusion of images without a sample hits `pearlite+spheroidite` hardest (65 % of its images)
+and `network` / `pearlite` moderately (18 % / 25 %). `pearlite+spheroidite` is the weakest kept
+class: 38 images, 6 samples, one sample holding 39 % of its images.
+
+**Possible future extension — recovering `sample_id` from the SEM data bar.** Many data bars print
+the heat-treatment name (e.g. `AC1 5M 800WQ`). Reading that text (OCR or manual transcription) and
+matching it to the `sample` table could recover part of the 158 excluded images, mostly
+`pearlite+spheroidite`, `network` and `pearlite`. It needs a manual audit of every match, since a
+wrong match would reintroduce leakage. Not done in this project.
+
+## Confounding with acquisition settings (final manifest)
+
+Class and magnification are strongly associated (bias-corrected Cramér's V = 0.58): every image
+below 200x is `network` (170/170), 98 % of `network` images are below 200x, and 90 % of images at
+10000x or more are `pearlite`. Detector association is weak (V = 0.14). A model can partly solve
+the task from imaging scale alone; the evaluation therefore includes a magnification-only control
+baseline and metrics per magnification range (see the protocol below and `notebooks/01_eda.ipynb`).
+
+## Manifest contract (`labels.csv`)
+
+This is what any dataset (e.g. a future delta-ferrite dataset) must provide; nothing else in the
+pipeline is dataset-specific. Validate with `scripts/validate_manifest.py`.
+
+| Column | Status | Type | Rule |
+|---|---|---|---|
+| `filename` | **required** | string | Relative POSIX path under the image root; no `..`, no absolute paths; unique; file must exist |
+| `label` | **required** | string | Target class; must be one of the configured `classes`, and every class must occur |
+| `sample_id` | **required** | string | Physical sample / processing condition: the grouping key for splits; may not be shared across `source` values (namespace it, e.g. `uhcsdb-42`) |
+| `magnification` | **required** | number > 0 | Nominal magnification; impute it (e.g. from pixel size) rather than leave it empty |
+| `source` | **required** | string | Dataset of origin |
+| `um_per_px` | optional | number > 0 | Physical pixel size in µm; may be missing |
+| `detector` | optional | string | SEM detector (`SE`, `BSE`, ...); may be missing |
+
+Required columns may not contain missing values. Additional columns are allowed and ignored (the
+validator reports them as warnings). Every class needs at least as many distinct `sample_id`s as
+CV folds. Per-dataset settings — image root, classes, border crop, folds, seeds, patch size — live
+in the dataset YAML (`configs/data/uhcsdb.yaml` is the reference).
+
+## Evaluation protocol
+
+- **Repeated stratified grouped 5-fold CV over all samples, 3 seeds (15 folds), no held-out test
+  set.** A 20 % held-out set would leave 0–1 samples of the small classes for testing.
+  scikit-learn's `StratifiedGroupKFold` ignores its seed when samples mix classes, so a seeded
+  greedy assignment is used instead (`dferrite.data.splits`). Every class appears in every
+  validation fold and no `sample_id` crosses train/validation (tested).
+- Hyperparameters are fixed in advance or tuned only in **inner grouped folds** inside each
+  training set, never on the validation fold.
+- Results are reported as **mean ± standard deviation across the 15 folds**. This summarises
+  fold-to-fold variability; it is **not a formal confidence interval** (folds share training data
+  and repeats reuse the same samples, so they are not independent). The confusion matrix is
+  computed on the pooled **out-of-fold** predictions.
+- The image-level scheme (`scheme = image` in `splits.csv`) ignores samples and is used only for the
+  data-leakage experiment.
+- **Patches** are indexed after the splits: a 3 × 3 grid of 224 px windows per image at native
+  resolution inside the usable area (6 831 patches), each inheriting its image's sample and fold.
 
 ## Reproduce
 
 ```bash
-python scripts/download_data.py --config configs/data/uhcsdb.yaml   # -> data/raw/uhcsdb/
+python scripts/download_data.py --config configs/data/uhcsdb.yaml   # download + verify -> data/raw/uhcsdb/
 python scripts/inspect_uhcsdb.py --raw-dir data/raw/uhcsdb          # read-only report
+python scripts/build_manifest.py   --config configs/data/uhcsdb.yaml  # labels.csv + exclusions.csv
+python scripts/validate_manifest.py --config configs/data/uhcsdb.yaml
+python scripts/make_splits.py      --config configs/data/uhcsdb.yaml  # splits.csv
+python scripts/index_patches.py    --config configs/data/uhcsdb.yaml  # patches.csv
 ```
-
-## Manifest contract
-
-*To be completed in Phase 1 (manifest and validation steps).*
