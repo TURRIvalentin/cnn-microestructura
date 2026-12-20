@@ -10,6 +10,15 @@ warnings.
 
 ## Endpoints
 
+| route | access | use |
+|---|---|---|
+| `GET /health` | public | liveness and model identity |
+| `POST /predict` | `X-API-Key` header | programmatic use |
+| `POST /demo/predict` | public, strict limits; only when `DEMO_ENABLED=true` | the web demo |
+
+The limits of the two prediction routes, and why they differ, are in
+[ADR 0002](adr/0002-public-access-and-cost-ceiling.md).
+
 ### `GET /health`
 
 | status | body |
@@ -17,23 +26,25 @@ warnings.
 | 200 | `{"status": "ok", "model": {"name", "version", "onnx_sha256", "classes"}}` |
 | 503 | `{"status": "unavailable", "model": null}` (the model is not loaded) |
 
-`onnx_sha256` is the SHA-256 of the `model.onnx` that was loaded. It is checked against
-`model.json` at start-up; the service refuses to load a bundle whose hash does not match.
-A deployment can compare it with the registered value (see [Verifying the model](#verifying-the-model)).
+`onnx_sha256` is the SHA-256 of the `model.onnx` that was loaded. The service refuses to
+load a bundle whose files do not match `model.json` or the expected digests
+(see [Verifying the model](#verifying-the-model)).
 
-### `POST /predict`
+### `POST /predict` and `POST /demo/predict`
 
 The body is the **raw image** (no multipart form). Options go in the query string.
 
 ```bash
-curl -X POST "http://localhost:8000/predict?magnification=4910" \
+curl -X POST "https://<host>/predict?magnification=4910" \
+     -H "X-API-Key: $DFERRITE_API_KEY" \
      -H "Content-Type: image/tiff" --data-binary @micrograph.tif
 ```
 
 | part | value |
 |---|---|
+| `X-API-Key` | `/predict` only: one of the configured keys. Never send it from a browser |
 | `Content-Type` | `image/png`, `image/tiff` or `image/jpeg`; it must match the file's magic bytes |
-| body | at most **10 MB** (`MAX_UPLOAD_MB`) and **40 million pixels** after decoding (`MAX_IMAGE_PIXELS`); single frame |
+| body | at most **10 MB** on `/predict` and **5 MB** on `/demo/predict`; at most **40 million pixels** after decoding; single frame |
 | `magnification` (query, optional) | nominal magnification, `> 0`. Used only for warnings: the model does not see it. If missing, the response carries `magnification_unknown` |
 | `crop_bottom` (query, optional) | pixels removed at the bottom (SEM data bar), `0–4096`. Default: the model's value (38 px for UHCSDB) |
 
@@ -66,19 +77,52 @@ Response (200):
 the distance of the image embedding to the training embeddings. `edge_band_share` is the
 largest share of positive class evidence (CAM) in one of the four 10 % border bands.
 
+### Limits
+
+Fixed in ADR 0002 before deployment. Limits are kept in memory **per replica**; with the
+maximum of 2 replicas the effective limits can be up to twice these values.
+
+| | `/predict` | `/demo/predict` |
+|---|---|---|
+| rate | 60/min per key | 5/min and 50/day per client IP; 60/min in total |
+| concurrency | 2 predictions per replica; waits at most 5 s, then 503 | 1 prediction per replica; busy → 429 |
+| body | 10 MB | 5 MB |
+
+Both: reading the body times out after 15 s (408); a prediction after 10 s (504); at most 8
+open connections per replica (beyond that, 503 from uvicorn). 429 and 503 responses carry
+`Retry-After`. The client IP is read from `X-Forwarded-For`, counting `FORWARDED_HOPS`
+entries from the right (1 behind the Azure Container Apps ingress); entries further left are
+set by the client and ignored.
+
 ### Status codes
 
 | code | when |
 |---|---|
 | 200 | prediction returned (check `warnings` and `low_confidence`) |
 | 400 | empty body, or bytes that cannot be decoded as the declared format |
+| 401 | `/predict` without a valid `X-API-Key` (also when no keys are configured) |
+| 408 | the body was not received within 15 s |
 | 413 | body over the size limit (checked on `Content-Length` and while streaming) |
 | 415 | missing or unsupported `Content-Type`, or content that does not match it |
 | 422 | invalid query parameter, too many pixels, multi-frame image, or image too small for one patch |
-| 503 | model not loaded, or the server's concurrency limit reached |
+| 429 | rate limit exceeded, or the demo is busy |
+| 503 | model not loaded, server busy, or the connection limit reached |
+| 504 | the prediction took more than 10 s |
 
 Error bodies are `{"detail": "<message>"}` and never contain stack traces or file paths.
-Every response carries an `X-Request-ID` header.
+Every response carries an `X-Request-ID` header. The order of checks is: key, rate limit,
+media type, body, model, concurrency, so rejected requests cost little.
+
+### API keys, CORS and documentation
+
+- `API_KEYS` holds one or two comma-separated keys (two allow rotation), each at least 32
+  characters; generate them with `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
+  Keys are compared in constant time on their SHA-256 digests and never logged. With no
+  valid key configured, `/predict` rejects every request.
+- CORS is off unless `CORS_ORIGINS` lists origins (the demo page's origin only). It allows
+  `GET`/`POST` with `Content-Type`, never credentials and never the `X-API-Key` header, so
+  browsers can only use the demo route.
+- `/docs` and `/openapi.json` are off unless `DOCS_ENABLED=true` (useful locally).
 
 ## Low-confidence threshold
 
@@ -131,7 +175,9 @@ out-of-distribution detector: an image can be outside the domain and raise none.
   temporary file; a test (`tests/test_api.py::test_predict_never_writes_to_disk`) fails on any
   attempt to open a file for writing or create a temporary file during a request.
 - Logs contain only the request id, method, path, status, body size, latency and predicted
-  class. The uvicorn access log (client address, query string) is disabled in the image.
+  class: no client address, key or query string (checked by
+  `tests/test_api_protection.py::test_logs_hold_no_key_ip_or_query`). The uvicorn access log
+  is disabled in the image. The client IP is used in memory only, for the demo rate limit.
 - The container runs as a non-root user and works with a read-only root filesystem.
 
 ## Running locally with Docker
@@ -141,37 +187,65 @@ The model is **not** in the image or in the repository. Export it
 read-only:
 
 ```bash
+export DFERRITE_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 docker build -t dferrite-api .
 docker run --rm -p 8000:8000 --read-only --tmpfs /tmp \
+  -e API_KEYS="$DFERRITE_API_KEY" -e DEMO_ENABLED=true -e DOCS_ENABLED=true \
   -v "$PWD/data/models/resnet18_logreg_v1:/models/resnet18_logreg_v1:ro" \
   dferrite-api
 curl http://localhost:8000/health
 ```
 
-The image (Python 3.11 slim, FastAPI, ONNX Runtime; no torch, pandas or scikit-learn) is
-about 115 MB compressed and 350 MB unpacked. A prediction for a 645×522 image takes about
-0.2 s on a laptop CPU. Without a mounted model the service starts and answers 503.
+The image (Python 3.11 slim, FastAPI, ONNX Runtime; no torch, pandas, scikit-learn or pip)
+is about 115 MB compressed and 350 MB unpacked. A prediction for a 645×522 image takes about
+0.2 s on a laptop CPU. Without a model the service starts and answers 503.
 
 | variable | default | meaning |
 |---|---|---|
 | `MODEL_DIR` | `/models/resnet18_logreg_v1` | bundle directory (`model.onnx`, `head.npz`, `model.json`) |
-| `MAX_UPLOAD_MB` | 10 | body size limit |
+| `MODEL_BLOB_URL` | unset | if set, the bundle is downloaded into memory from this Blob prefix instead |
+| `AZURE_CLIENT_ID` | unset | client id of the user-assigned managed identity used for Blob |
+| `MODEL_SHA256_ONNX`, `MODEL_SHA256_HEAD`, `MODEL_SHA256_META` | unset | expected digests (from `deploy/model.lock.json`); any mismatch leaves the model unloaded |
+| `API_KEYS` | unset | comma-separated keys for `/predict` |
+| `API_RATE_PER_MIN` | 60 | per key |
+| `DEMO_ENABLED` | false | expose `/demo/predict` |
+| `DEMO_RATE_PER_MIN`, `DEMO_RATE_PER_DAY` | 5, 50 | per client IP |
+| `DEMO_GLOBAL_RATE_PER_MIN` | 60 | all demo clients together |
+| `DEMO_MAX_UPLOAD_MB` | 5 | demo body limit |
+| `FORWARDED_HOPS` | 0 | trusted proxies appending to `X-Forwarded-For` (1 on Container Apps) |
+| `CORS_ORIGINS` | unset | comma-separated allowed origins |
+| `DOCS_ENABLED` | false | serve `/docs` and `/openapi.json` |
+| `MAX_UPLOAD_MB` | 10 | `/predict` body limit |
 | `LOW_CONFIDENCE` | 0.6 | low-confidence threshold |
 | `MAX_IMAGE_PIXELS` | 40000000 | decoded pixel limit |
 | `ONNX_THREADS` | 0 | ONNX Runtime intra-op threads (0 = automatic) |
-| `MAX_CONCURRENT` | 2 | predictions computed at once (others wait) |
+| `MAX_CONCURRENT` | 2 | predictions computed at once per replica |
+| `BODY_TIMEOUT_S`, `PREDICT_TIMEOUT_S`, `QUEUE_TIMEOUT_S` | 15, 10, 5 | timeouts |
 
-The image runs a single uvicorn worker with `--limit-concurrency 8` (further connections get
-503) and `--timeout-keep-alive 5`.
+The image runs a single uvicorn worker with `--limit-concurrency 8` and
+`--timeout-keep-alive 5`.
+
+## Loading the model from Azure Blob Storage
+
+With `MODEL_BLOB_URL` set, the app gets a token for `https://storage.azure.com/` from the
+Container Apps managed identity endpoint (`IDENTITY_ENDPOINT`, `IDENTITY_HEADER`,
+`AZURE_CLIENT_ID`), downloads `model.onnx`, `head.npz` and `model.json` into memory (with
+timeouts, a size cap and 3 attempts), checks them against the `MODEL_SHA256_*` digests, and
+opens the ONNX session from memory. Nothing is written to disk. Blob URLs must use HTTPS
+(plain HTTP only on loopback, for the identity endpoint and local tests). The design is in
+[ADR 0001](adr/0001-azure-deployment-architecture.md).
 
 ## Verifying the model
 
+`deploy/model.lock.json` records the SHA-256 and size of the three bundle files
+(`python scripts/model_lock.py` writes it, `--check` verifies the local bundle against it).
+
 ```bash
-sha256sum data/models/resnet18_logreg_v1/model.onnx
+python scripts/model_lock.py --check
 curl -s http://localhost:8000/health | python -c "import json,sys; print(json.load(sys.stdin)['model']['onnx_sha256'])"
 ```
 
-Both must equal `onnx.sha256` in `model.json`
+The digest from `/health` must equal `files["model.onnx"].sha256` in the lock
 (`3b32b2f2f874139ebfb533aed12c9f4251f94935759afdb6ac21d39be4c1f700` for this export). The
 ONNX export is checked against PyTorch on all 759 training images by
 `tests/test_onnx_parity.py` (slow): maximum feature-map difference 7.2e-5, maximum
@@ -181,11 +255,15 @@ for every image.
 ## Updating the lock file
 
 `requirements/api.txt` lists the top-level runtime packages; `requirements/api.lock.txt` pins
-the resolved set used by the image. Regenerate it inside the same base image:
+the full set **with hashes**, and the image installs it with `--require-hashes --no-deps
+--only-binary=:all:` (no resolution and no source builds at build time; the package itself is
+copied as source, so no build backend runs). Regenerate it inside the same base image:
 
 ```bash
 docker run --rm -v "$PWD/requirements:/req" python:3.11-slim sh -c \
-  "pip install -q -r /req/api.txt && pip freeze --exclude pip --exclude setuptools --exclude wheel"
+  "pip install -q pip-tools && cd /req && pip-compile --generate-hashes --strip-extras \
+   --allow-unsafe --no-emit-index-url --output-file api.lock.txt api.txt"
 ```
 
-CI audits the lock and the test environment with `pip-audit` on every push and weekly.
+CI audits the lock (`pip-audit --require-hashes`) and the test environment on every push and
+weekly.

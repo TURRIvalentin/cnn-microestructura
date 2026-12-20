@@ -22,14 +22,18 @@ If you use this data, cite:
 
 ## Inference API
 
-A FastAPI service (`POST /predict` with the raw image, `GET /health`) serves the deployment
-model through ONNX Runtime, with confidence and domain warnings. The model is not in the
-repository or the image: it is mounted at runtime. See [docs/API.md](docs/API.md) and the
-[model card](docs/MODEL_CARD.md).
+A FastAPI service serves the deployment model through ONNX Runtime, with confidence and
+domain warnings: `GET /health` (public), `POST /predict` (raw image body, `X-API-Key`) and
+`POST /demo/predict` (keyless, strict limits, for the web demo). The model is not in the
+repository or the image: it is mounted at runtime or downloaded into memory from Azure Blob
+Storage and checked by SHA-256. See [docs/API.md](docs/API.md), the
+[model card](docs/MODEL_CARD.md) and the deployment decisions in [docs/adr/](docs/adr/).
 
 ```bash
+export DFERRITE_API_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
 docker build -t dferrite-api .
-docker run --rm -p 8000:8000 --read-only --tmpfs /tmp   -v "$PWD/data/models/resnet18_logreg_v1:/models/resnet18_logreg_v1:ro" dferrite-api
+docker run --rm -p 8000:8000 --read-only --tmpfs /tmp -e API_KEYS="$DFERRITE_API_KEY" \
+  -v "$PWD/data/models/resnet18_logreg_v1:/models/resnet18_logreg_v1:ro" dferrite-api
 ```
 
 ## Future extensions
