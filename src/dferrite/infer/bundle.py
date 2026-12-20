@@ -15,6 +15,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -157,6 +158,22 @@ class ModelBundle:
             )
 
 
+def disable_onnxruntime_telemetry() -> None:
+    """Switch off ONNX Runtime's own usage telemetry (1DS) before it initialises.
+
+    Official ONNX Runtime builds send usage events to ``mobile.events.data.microsoft.com``;
+    a container check on 2026-12-20 (onnxruntime 1.32.0) saw a DNS query and an HTTPS
+    connection to Microsoft at session creation, even after ``disable_telemetry_events()``.
+    ``ORT_DISABLE_TELEMETRY=1``, read when the runtime initialises, removed both. The
+    service sends nothing it does not document (docs/API.md, privacy).
+    """
+    os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
+    import onnxruntime as ort
+
+    if hasattr(ort, "disable_telemetry_events"):
+        ort.disable_telemetry_events()
+
+
 class OnnxBackbone:
     """ONNX Runtime session mapping normalised patches to feature maps."""
 
@@ -165,6 +182,7 @@ class OnnxBackbone:
 
         ``threads=0`` lets ONNX Runtime decide the intra-op thread count.
         """
+        disable_onnxruntime_telemetry()
         import onnxruntime as ort
 
         options = ort.SessionOptions()

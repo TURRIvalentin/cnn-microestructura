@@ -29,6 +29,7 @@ ENV PATH=/opt/venv/bin:$PATH \
     PYTHONPATH=/opt/app \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    ORT_DISABLE_TELEMETRY=1 \
     MODEL_DIR=/models/resnet18_logreg_v1 \
     MAX_UPLOAD_MB=10 \
     LOW_CONFIDENCE=0.6

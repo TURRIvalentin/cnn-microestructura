@@ -203,3 +203,18 @@ def test_bundle_load_verifies_sha(tmp_path):
     (tmp_path / ONNX_FILE).write_bytes(b"tampered")
     with pytest.raises(ValueError, match="SHA-256"):
         ModelBundle.load(tmp_path)
+
+
+def test_onnxruntime_telemetry_is_disabled(monkeypatch):
+    pytest.importorskip("onnxruntime")
+    from pathlib import Path
+
+    from dferrite.infer.bundle import disable_onnxruntime_telemetry
+
+    monkeypatch.delenv("ORT_DISABLE_TELEMETRY", raising=False)
+    disable_onnxruntime_telemetry()
+    import os
+
+    assert os.environ["ORT_DISABLE_TELEMETRY"] == "1"
+    dockerfile = (Path(__file__).resolve().parents[1] / "Dockerfile").read_text(encoding="utf-8")
+    assert "ORT_DISABLE_TELEMETRY=1" in dockerfile
