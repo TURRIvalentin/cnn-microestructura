@@ -1,0 +1,28 @@
+# Pretrained backbones (ImageNet-1k), pinned by Hugging Face revision and file SHA-256.
+# Weights live in the Hugging Face cache, never in the repository.
+# Repo licence: Apache-2.0 (weights trained on ImageNet-1k, which has its own terms of use).
+
+backbones:
+  resnet18:
+    timm_name: resnet18.a1_in1k
+    hf_repo: timm/resnet18.a1_in1k
+    revision: 491b427b45c94c7fb0e78b5474cc919aff584bbf
+    filename: model.safetensors
+    size_bytes: 46807446
+    sha256: 80c49dee3da4822c009c5a7fe591e9223c5a2cfcf95a4067ca4dfb5a7b89c612
+
+  efficientnet_b0:
+    timm_name: efficientnet_b0.ra_in1k
+    hf_repo: timm/efficientnet_b0.ra_in1k
+    revision: 1b5383e5f79cc0f7fc067e372f8f26a5fa73f26a
+    filename: model.safetensors
+    size_bytes: 21355344
+    sha256: d569899762ea9b1384ee07f4af64805cf8caa1c55f9253ebb1080dc40e87a2cd
+
+  convnext_tiny:
+    timm_name: convnext_tiny.fb_in1k
+    hf_repo: timm/convnext_tiny.fb_in1k
+    revision: b43a6303c9fcf176d2d707478a128c2c91e93528
+    filename: model.safetensors
+    size_bytes: 114374272
+    sha256: 08b9dc9c3a3a29421de7996761e176501896d1ae7fc3085cf56a643772329276
