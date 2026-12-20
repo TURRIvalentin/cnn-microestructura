@@ -6,6 +6,16 @@
 
 set -euo pipefail
 
+# Git Bash on Windows (MSYS) rewrites arguments that look like POSIX paths when it starts a
+# Windows program, and az runs python.exe: '--scope /subscriptions/...' would arrive as
+# 'C:/Program Files/Git/subscriptions/...'. Exclude Azure resource ids from that conversion
+# (no effect on Linux, macOS or WSL).
+export MSYS2_ARG_CONV_EXCL="/subscriptions${MSYS2_ARG_CONV_EXCL:+;$MSYS2_ARG_CONV_EXCL}"
+
+# Run from the repository root, so relative paths (deploy/, data/, scripts/) resolve.
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$REPO_ROOT"
+
 LOCATION="${LOCATION:-eastus2}"
 RG_APP="${RG_APP:-rg-dferrite}"            # everything the app needs; deleted by teardown.sh
 RG_CICD="${RG_CICD:-rg-dferrite-cicd}"     # deployment identity only; survives teardown
@@ -33,6 +43,13 @@ require_tools() {
   for tool in "$@"; do
     command -v "$tool" >/dev/null 2>&1 || die "'$tool' is not installed (see docs/DEPLOY.md)"
   done
+}
+
+# The project's environment (.venv) must be active: scripts/model_lock.py imports dferrite.
+require_project_python() {
+  require_tools python
+  python -c 'import dferrite' >/dev/null 2>&1 \
+    || die "activate the project's virtual environment first (see docs/DEPLOY.md)"
 }
 
 require_login() {

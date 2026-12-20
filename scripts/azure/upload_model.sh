@@ -6,12 +6,13 @@
 #   3. uploads model.onnx, head.npz and model.json to models/<version>/;
 #   4. compares each blob's Content-MD5 with the local file.
 #
-# Usage: bash scripts/azure/upload_model.sh [bundle dir, default data/models/<lock version>]
+# Usage: bash scripts/azure/upload_model.sh [bundle dir relative to the repository root,
+#        default data/models/<lock version>], with the project's .venv active.
 
 # shellcheck source=common.sh
 source "$(dirname "$0")/common.sh"
 require_login
-require_tools python
+require_project_python
 
 VERSION="$(python -c "import json; print(json.load(open('deploy/model.lock.json'))['version'])")"
 BUNDLE="${1:-data/models/$VERSION}"
