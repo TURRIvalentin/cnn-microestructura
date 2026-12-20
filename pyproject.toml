@@ -1,0 +1,84 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "dferrite"
+version = "0.1.0"
+description = "Dataset-agnostic CNN pipeline to classify steel microstructures in SEM micrographs."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Valentin" }]
+classifiers = [
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+]
+# Core: only what data handling and manifest validation need.
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "pillow>=10.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+# Heavy groups are installed on demand, never implicitly.
+train = [
+    "torch>=2.5",
+    "torchvision>=0.20",
+    "timm>=1.0",
+    "scikit-learn>=1.4",
+    "scikit-image>=0.22",
+    "mlflow>=2.15",
+    "matplotlib>=3.8",
+]
+export = [
+    "onnx>=1.16",
+    "onnxruntime>=1.18",
+]
+api = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "python-multipart>=0.0.9",
+    "onnxruntime>=1.18",
+]
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "ruff>=0.6",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/dferrite"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "UP",       # pyupgrade
+    "B",        # bugbear
+    "SIM",      # simplify
+    "N",        # pep8-naming
+    "D",        # pydocstyle
+    "ANN",      # type annotations
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D", "ANN"]
+"notebooks/**" = ["D", "ANN"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "slow: long-running tests (training, large I/O)",
+]
