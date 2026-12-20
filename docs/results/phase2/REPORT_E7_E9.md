@@ -129,8 +129,21 @@ E7 beats the probe in 2 of 5 folds on macro-F1 and balanced accuracy, and in 1 o
   the local file store (`mlruns/`, git-ignored) as `e7__resnet18__grouped__five_class` and
   `e9__resnet18__<label_set>__s<scale>`.
 
-## Status
+## Status and owner decisions (2026-12-20)
 
-Phase 2 primary experiments E0–E7 and E9 are complete. Pending owner decisions:
-- E8 (MicroNet encoders, weights not downloaded);
-- whether to execute amendment 01 (exploratory wider C grid).
+Phase 2 primary experiments E0–E7 and E9 are complete.
+- **E7 is final.** The null result is reported as is, with no further fine-tuning changes.
+- **E8 (MicroNet encoders) is out of the current scope.** It was optional in the pre-registration,
+  so leaving it out is not a deviation. No MicroNet weights were downloaded. It is documented as
+  a future extension in the [README](../../../README.md#future-extensions).
+- **Amendment 01** (exploratory wider C grid) was approved and executed. It is reported separately
+  in [`exploratory/REPORT_amendment01.md`](exploratory/REPORT_amendment01.md), and no primary result
+  changes.
+- **Deployment candidate:** the frozen ResNet18 + logistic regression of E3, fitted on all
+  images with the E3 procedure and the pre-registered C grid (C = 0.01). Temperature scaling is
+  applied because it lowered the ECE in the E3 cross-validation (13/15 folds, −0.024 ± 0.019);
+  the fitted temperature is 0.614. Its declared performance is the E3 CV result (macro-F1
+  0.752 ± 0.079, balanced accuracy 0.758 ± 0.088, ECE after temperature 0.069 ± 0.015), not the
+  fit on all images. Metadata:
+  [`deployment_candidate_resnet18_logreg_v1.json`](deployment_candidate_resnet18_logreg_v1.json).
+  The weights stay in the git-ignored `data/models/`.

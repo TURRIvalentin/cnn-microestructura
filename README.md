@@ -20,6 +20,16 @@ If you use this data, cite:
 > microstructure datasets*. Integrating Materials and Manufacturing Innovation, 6(2):197–205, 2017.
 > doi: [10.1007/s40192-017-0097-0](https://doi.org/10.1007/s40192-017-0097-0)
 
+## Future extensions
+
+- **Domain-specific pretrained encoders (Phase 2, E8).** Compare the ImageNet weights with
+  encoders pretrained on micrographs, such as MicroNet (NASA). This was optional in the Phase 2
+  pre-registration and is out of the current scope; no MicroNet weights have been downloaded.
+- **Recovering `sample_id` from the SEM data bar** for the 158 images excluded without one (see
+  [docs/DATA.md](docs/DATA.md)).
+- **Delta-ferrite dataset.** The pipeline only needs a manifest that follows the contract in
+  [docs/DATA.md](docs/DATA.md).
+
 ## License
 
 Code: [MIT](LICENSE). Data: CC BY 3.0 US, owned by its authors (see above).
