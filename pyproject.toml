@@ -75,6 +75,9 @@ select = [
     "ANN",      # type annotations
 ]
 
+# Allow the scikit-learn convention of an upper-case feature matrix `X`.
+ignore = ["N803", "N806"]
+
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
