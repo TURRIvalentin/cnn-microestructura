@@ -1,6 +1,7 @@
 """Shared test doubles for the inference and API tests (no torch, no model files)."""
 
 import io
+import time
 
 import numpy as np
 import pytest
@@ -15,12 +16,15 @@ K = 4
 class FakeBackbone:
     """Deterministic stand-in for the ONNX backbone: 7x7 block means of the input."""
 
-    def __init__(self, scale: float = 1.0) -> None:
+    def __init__(self, scale: float = 1.0, delay: float = 0.0) -> None:
         self.scale = scale
+        self.delay = delay
         self.calls = 0
 
     def __call__(self, x: np.ndarray) -> np.ndarray:
         self.calls += 1
+        if self.delay:
+            time.sleep(self.delay)
         n = x.shape[0]
         blocks = x[:, 0].reshape(n, 7, 32, 7, 32).mean(axis=(2, 4))
         return self.scale * np.stack([blocks, blocks**2, -blocks, np.ones_like(blocks)], axis=1)

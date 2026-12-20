@@ -20,11 +20,12 @@ from dferrite.api.app import Settings, create_app  # noqa: E402
 from dferrite.infer.predict import Predictor  # noqa: E402
 
 LIMIT = 1024 * 1024
+KEY = "k" * 40
 
 
 def client_for(predictor=None, **settings) -> TestClient:
-    config = Settings(max_upload_bytes=LIMIT, **settings)
-    return TestClient(create_app(config, predictor=predictor))
+    options = {"max_upload_bytes": LIMIT, "api_keys": KEY, "demo_enabled": True, **settings}
+    return TestClient(create_app(Settings(**options), predictor=predictor))
 
 
 @pytest.fixture
@@ -41,7 +42,8 @@ def no_model(tmp_path):
 
 
 def post(client, data, ctype="image/png", **params):
-    return client.post("/predict", content=data, headers={"Content-Type": ctype}, params=params)
+    headers = {"Content-Type": ctype, "X-API-Key": KEY}
+    return client.post("/predict", content=data, headers=headers, params=params)
 
 
 def test_health_reports_the_model(client):
@@ -110,7 +112,8 @@ def test_streamed_body_over_limit_is_413(client):
         for _ in range(LIMIT // 65536 + 2):
             yield b"0" * 65536
 
-    response = client.post("/predict", content=chunks(), headers={"Content-Type": "image/png"})
+    headers = {"Content-Type": "image/png", "X-API-Key": KEY}
+    response = client.post("/predict", content=chunks(), headers=headers)
     assert response.status_code == 413
 
 
