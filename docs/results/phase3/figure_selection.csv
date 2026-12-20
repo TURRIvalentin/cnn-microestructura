@@ -1,0 +1,41 @@
+set,class,kind,filename
+local,spheroidite,confident correct,micrographs/micrograph76.tif
+local,spheroidite,confident correct,micrographs/micrograph1196.tif
+local,spheroidite,confident error,micrographs/micrograph351.tif
+local,spheroidite,confident error,micrographs/micrograph312.tif
+local,spheroidite,random,micrographs/micrograph1466.tif
+local,spheroidite,random,micrographs/micrograph1139.png
+committed,spheroidite,confident correct,micrographs/micrograph76.tif
+committed,spheroidite,confident error,micrographs/micrograph351.tif
+local,network,confident correct,micrographs/micrograph1134.tif
+local,network,confident correct,micrographs/micrograph1436.tif
+local,network,random,micrographs/micrograph454.tif
+local,network,random,micrographs/micrograph384.tif
+committed,network,confident correct,micrographs/micrograph1134.tif
+committed,network,least confident correct,micrographs/micrograph305.tif
+local,spheroidite+widmanstatten,confident correct,micrographs/micrograph359.tif
+local,spheroidite+widmanstatten,confident correct,micrographs/micrograph477.tif
+local,spheroidite+widmanstatten,confident error,micrographs/micrograph974.tif
+local,spheroidite+widmanstatten,confident error,micrographs/micrograph586.tif
+local,spheroidite+widmanstatten,random,micrographs/micrograph26.tif
+local,spheroidite+widmanstatten,random,micrographs/micrograph200.tif
+committed,spheroidite+widmanstatten,confident correct,micrographs/micrograph359.tif
+committed,spheroidite+widmanstatten,confident error,micrographs/micrograph974.tif
+local,pearlite,confident correct,micrographs/micrograph1260.tif
+local,pearlite,confident correct,micrographs/micrograph247.tif
+local,pearlite,confident error,micrographs/micrograph218.tif
+local,pearlite,confident error,micrographs/micrograph329.tif
+local,pearlite,random,micrographs/micrograph1467.tif
+local,pearlite,random,micrographs/micrograph1216.tif
+committed,pearlite,confident correct,micrographs/micrograph1260.tif
+committed,pearlite,confident error,micrographs/micrograph218.tif
+local,pearlite+spheroidite,confident correct,micrographs/micrograph193.tif
+local,pearlite+spheroidite,confident correct,micrographs/micrograph515.tif
+local,pearlite+spheroidite,confident error,micrographs/micrograph544.tif
+local,pearlite+spheroidite,confident error,micrographs/micrograph1226.tif
+local,pearlite+spheroidite,random,micrographs/micrograph660.tif
+local,pearlite+spheroidite,random,micrographs/micrograph742.tif
+committed,pearlite+spheroidite,confident correct,micrographs/micrograph193.tif
+committed,pearlite+spheroidite,confident error,micrographs/micrograph544.tif
+committed,network,uhcsdb-47 E7 error,micrographs/micrograph1444.tif
+committed,network,uhcsdb-47 E7 error,micrographs/micrograph537.tif

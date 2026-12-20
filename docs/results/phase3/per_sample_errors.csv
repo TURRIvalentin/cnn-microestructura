@@ -1,0 +1,44 @@
+sample_id,labels,n_images,n_predictions,n_errors_e3,error_rate_e3,median_magnification,most_common_wrong_e3,n_errors_e7,error_rate_e7,most_common_wrong_e7
+uhcsdb-5,"network, pearlite+spheroidite",16,48,32,0.6666666666666666,1080.0,spheroidite,8,0.5,spheroidite
+uhcsdb-21,"spheroidite, spheroidite+widmanstatten",15,45,21,0.4666666666666667,1964.0,spheroidite+widmanstatten,8,0.5333333333333333,spheroidite+widmanstatten
+uhcsdb-34,"network, spheroidite, spheroidite+widmanstatten",37,111,51,0.4594594594594595,1964.0,spheroidite,15,0.40540540540540543,pearlite+spheroidite
+uhcsdb-14,"spheroidite, spheroidite+widmanstatten",10,30,11,0.36666666666666664,1964.0,spheroidite+widmanstatten,5,0.5,spheroidite+widmanstatten
+uhcsdb-16,"spheroidite, spheroidite+widmanstatten",16,48,14,0.2916666666666667,1964.0,spheroidite+widmanstatten,5,0.3125,spheroidite+widmanstatten
+uhcsdb-32,"network, spheroidite, spheroidite+widmanstatten",18,54,15,0.2777777777777778,1325.5,spheroidite+widmanstatten,2,0.1111111111111111,spheroidite+widmanstatten
+uhcsdb-10,"network, pearlite",4,12,3,0.25,6411.5,pearlite+spheroidite,0,0.0,
+uhcsdb-31,"network, pearlite+spheroidite, spheroidite",17,51,12,0.23529411764705882,98.0,spheroidite+widmanstatten,4,0.23529411764705882,spheroidite+widmanstatten
+uhcsdb-35,"network, pearlite+spheroidite, spheroidite, spheroidite+widmanstatten",19,57,13,0.22807017543859648,982.0,pearlite,6,0.3157894736842105,pearlite+spheroidite
+uhcsdb-40,"network, pearlite, spheroidite, spheroidite+widmanstatten",27,81,16,0.19753086419753085,1964.0,spheroidite,6,0.2222222222222222,spheroidite
+uhcsdb-44,"network, pearlite, pearlite+spheroidite",28,84,16,0.19047619047619047,982.0,network,4,0.14285714285714285,network
+uhcsdb-25,"network, spheroidite, spheroidite+widmanstatten",18,54,9,0.16666666666666666,712.0,spheroidite,3,0.16666666666666666,spheroidite
+uhcsdb-28,"network, spheroidite, spheroidite+widmanstatten",12,36,6,0.16666666666666666,1473.0,spheroidite,2,0.16666666666666666,spheroidite
+uhcsdb-13,"spheroidite, spheroidite+widmanstatten",10,30,5,0.16666666666666666,1473.0,spheroidite,4,0.4,spheroidite+widmanstatten
+uhcsdb-20,"spheroidite, spheroidite+widmanstatten",12,36,5,0.1388888888888889,982.0,spheroidite,4,0.3333333333333333,spheroidite+widmanstatten
+uhcsdb-23,"spheroidite, spheroidite+widmanstatten",17,51,7,0.13725490196078433,1964.0,spheroidite+widmanstatten,2,0.11764705882352941,spheroidite+widmanstatten
+uhcsdb-17,"spheroidite, spheroidite+widmanstatten",10,30,4,0.13333333333333333,1473.0,spheroidite+widmanstatten,4,0.4,spheroidite+widmanstatten
+uhcsdb-38,"spheroidite, spheroidite+widmanstatten",11,33,4,0.12121212121212122,1964.0,spheroidite,0,0.0,
+uhcsdb-39,"network, spheroidite, spheroidite+widmanstatten",20,60,7,0.11666666666666667,982.0,spheroidite+widmanstatten,1,0.05,spheroidite
+uhcsdb-12,"network, spheroidite",9,27,3,0.1111111111111111,246.0,spheroidite+widmanstatten,1,0.1111111111111111,spheroidite+widmanstatten
+uhcsdb-11,"network, spheroidite",7,21,2,0.09523809523809523,1964.0,spheroidite+widmanstatten,2,0.2857142857142857,spheroidite+widmanstatten
+uhcsdb-29,"network, spheroidite, spheroidite+widmanstatten",20,60,5,0.08333333333333333,982.0,spheroidite+widmanstatten,4,0.2,spheroidite+widmanstatten
+uhcsdb-19,"network, spheroidite, spheroidite+widmanstatten",14,42,3,0.07142857142857142,3437.0,spheroidite+widmanstatten,1,0.07142857142857142,spheroidite+widmanstatten
+uhcsdb-4,"network, spheroidite, spheroidite+widmanstatten",14,42,3,0.07142857142857142,982.0,spheroidite,2,0.14285714285714285,spheroidite
+uhcsdb-8,"network, pearlite",5,15,1,0.06666666666666667,7856.0,pearlite+spheroidite,0,0.0,
+uhcsdb-37,"network, spheroidite, spheroidite+widmanstatten",45,135,7,0.05185185185185185,982.0,spheroidite,3,0.06666666666666667,spheroidite
+uhcsdb-47,"network, pearlite, pearlite+spheroidite, spheroidite, spheroidite+widmanstatten",84,252,13,0.051587301587301584,2460.0,spheroidite+widmanstatten,17,0.20238095238095238,pearlite+spheroidite
+uhcsdb-33,"network, spheroidite, spheroidite+widmanstatten",25,75,3,0.04,1964.0,pearlite+spheroidite,3,0.12,pearlite+spheroidite
+uhcsdb-36,"network, spheroidite",27,81,3,0.037037037037037035,1964.0,spheroidite+widmanstatten,0,0.0,
+uhcsdb-42,"network, pearlite, pearlite+spheroidite",30,90,3,0.03333333333333333,7365.0,pearlite,3,0.1,spheroidite+widmanstatten
+uhcsdb-26,"network, spheroidite, spheroidite+widmanstatten",14,42,1,0.023809523809523808,1473.0,spheroidite+widmanstatten,1,0.07142857142857142,spheroidite+widmanstatten
+uhcsdb-7,"network, spheroidite",16,48,1,0.020833333333333332,1964.0,spheroidite+widmanstatten,3,0.1875,spheroidite+widmanstatten
+uhcsdb-24,"network, spheroidite",29,87,1,0.011494252873563218,982.0,spheroidite+widmanstatten,5,0.1724137931034483,pearlite
+uhcsdb-15,pearlite,2,6,0,0.0,3437.0,,1,0.5,spheroidite+widmanstatten
+uhcsdb-18,spheroidite,21,63,0,0.0,4910.0,,0,0.0,
+uhcsdb-2,spheroidite,21,63,0,0.0,4910.0,,0,0.0,
+uhcsdb-22,spheroidite+widmanstatten,1,3,0,0.0,1964.0,,0,0.0,
+uhcsdb-27,"network, spheroidite",5,15,0,0.0,491.0,,0,0.0,
+uhcsdb-3,"network, pearlite",14,42,0,0.0,98.0,,0,0.0,
+uhcsdb-41,network,6,18,0,0.0,98.0,,3,0.5,pearlite+spheroidite
+uhcsdb-43,network,4,12,0,0.0,100.0,,0,0.0,
+uhcsdb-6,"network, spheroidite",19,57,0,0.0,1964.0,,0,0.0,
+uhcsdb-9,"network, pearlite",10,30,0,0.0,7150.5,,0,0.0,

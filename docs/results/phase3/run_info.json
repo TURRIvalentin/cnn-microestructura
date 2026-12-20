@@ -1,0 +1,15 @@
+{
+  "max_feature_gap": 5.381143823868229e-07,
+  "max_prob_gap": 2.6854548740296025e-07,
+  "intensity_features": [
+    "mean",
+    "std",
+    "p1",
+    "p5",
+    "p25",
+    "p50",
+    "p75",
+    "p95",
+    "p99"
+  ]
+}

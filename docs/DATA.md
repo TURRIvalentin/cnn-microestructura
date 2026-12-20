@@ -23,6 +23,19 @@ http://creativecommons.org/licenses/by/3.0/us/`) was read from the archived NIST
 attribution and notice). The sibling record 11256/964 (*Microconstituent Annotations*, CC BY-SA 3.0)
 is a different dataset and is **not** used.
 
+### Adapted micrographs in this repository (figures)
+
+The raw data is **not** redistributed. The only exception is a small, fixed set of explanation
+figures in [`docs/figures/phase3/`](figures/phase3/): at most 12 JPEG figures, chosen by the rule
+written in `configs/experiments/phase3_plan.yaml` before any figure was made. CC BY 3.0 US allows
+this redistribution with attribution and notice of changes.
+- **Attribution.** Every figure prints the attribution in its footer: UHCSDB, B.L. DeCost et al.,
+  Integr. Mater. Manuf. Innov. 6:197–205 (2017), CC BY 3.0 US. The folder's README repeats it.
+- **They are adaptations, not the original images.** The SEM data bar is cropped, the image is
+  downscaled to 50 %, and class-activation overlays (CAM and Grad-CAM) are drawn on top.
+- **Local only.** Any other figure, including the larger example set of the Phase 3 plan, is
+  written to the git-ignored `data/figures/`.
+
 ## Provenance: why the Internet Archive
 
 As of 2026-12-20 the original NIST DSpace repository is offline: the item handle returns HTTP 404

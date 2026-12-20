@@ -1,0 +1,5 @@
+class,components,n_errors,share_to_components,model
+spheroidite+widmanstatten,spheroidite,107,0.8037383177570093,E3 probe (3 repeats)
+pearlite+spheroidite,pearlite / spheroidite,64,0.6875,E3 probe (3 repeats)
+spheroidite+widmanstatten,spheroidite,29,0.7241379310344828,E7 fine-tuned (repeat 0)
+pearlite+spheroidite,pearlite / spheroidite,17,0.6470588235294118,E7 fine-tuned (repeat 0)
