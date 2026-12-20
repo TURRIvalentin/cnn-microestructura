@@ -1,0 +1,76 @@
+# Phase 3 analysis plan: interpretability, error analysis and artefact checks.
+# Written and committed BEFORE any Phase 3 analysis is run. Phase 3 is descriptive: no model is
+# trained or tuned. Example selection and thresholds are fixed here to avoid cherry-picking.
+
+version: 1
+date: 2026-12-20
+approved_by_owner: 2026-12-20
+
+models:
+  primary: E3 ResNet18 linear probe (resnet18.a1_in1k, frozen) + StandardScaler + LogisticRegression
+  out_of_fold_explanations: "repeat 0 of the grouped five-class CV. Each image is explained by the
+    probe of the fold where it was in validation, refitted with the recorded C (single BLAS thread)
+    and checked against the stored E3 out-of-fold probabilities (tolerance 1e-6)"
+  fine_tuned: "E7 fold models (repeat 0) from data/checkpoints/E7/resnet18/fold<k>/last.pt, each
+    applied only to its own validation images"
+  deployment: "data/models/resnet18_logreg_v1 is fitted on all images, so its maps are in-sample
+    and used only for illustration, labelled as such"
+
+maps:
+  cam:
+    layer: layer4                               # 7x7 per 224 px patch
+    definition: "class map M_c(x, y) = sum_k w'_ck f_k(x, y) + b'_c, with w' = w / sigma and
+      b' = b - w mu / sigma (StandardScaler folded into the logistic weights). The spatial mean of
+      M_c equals logit c exactly"
+    displayed: "discriminative map D_c = M_c - mean over classes of M_c' (softmax depends only on
+      logit differences); its spatial mean equals logit_c - mean logit"
+    image_map: "patch maps upsampled bilinearly to 224 px and averaged where patches overlap"
+  gradcam:
+    layer: layer3                               # 14x14 per patch, complementary
+    definition: "ReLU(sum_k alpha_k A_k), alpha_k = spatial mean of d logit_c / d A_k"
+    caveat: "unlike the layer4 CAM, it does not decompose the logit exactly"
+  sanity_checks:
+    - "randomisation: Spearman correlation between D_c and the map from feature-permuted weights
+      (seed 0); expected low"
+    - "class specificity: Spearman correlation between D_c of the top-2 predicted classes"
+    - "agreement: Spearman correlation between the layer4 CAM (upsampled to 14x14) and the layer3
+      Grad-CAM, per patch"
+
+examples:
+  local_set: "per true class (repeat-0 out-of-fold predictions): the 2 most confident correct
+    images, the 2 most confident errors (fewer if the class has fewer errors) and 2 random
+    images (numpy seed 0). Written only to data/figures/phase3/ (git-ignored)"
+  committed_set:                                # <= 12 figures, docs/figures/phase3/
+    - "per class: the most confident correct image and the most confident error. If a class has no
+      error, its least confident correct image is used instead (10 figures)"
+    - "uhcsdb-47: the 2 network images of this sample misclassified by E7 with the highest E7
+      confidence, shown with the E3 probe and the E7 model maps (2 figures)"
+  figure_format: "micrograph crop (data bar removed), discriminative CAM overlay, Grad-CAM
+    overlay; downscaled to 50 %; JPEG; attribution to DeCost et al. (CC BY 3.0 US) and the list
+    of adaptations printed in the figure"
+
+error_analysis:
+  source: "E3 ResNet18 grouped five-class out-of-fold predictions (3 repeats) and E7 (repeat 0)"
+  per_class: "pooled confusion; recall per class and magnification range; share of errors of the
+    mixed classes that go to one of their component classes (spheroidite+widmanstatten ->
+    spheroidite; pearlite+spheroidite -> pearlite or spheroidite)"
+  per_sample: "error rate per sample_id (images x repeats); share of all errors in the worst
+    1, 3 and 5 samples"
+  hard_sample_threshold: 0.5                    # error rate flagging a sample as hard
+
+artefact_checks:
+  data_bar: "positive mass of D_pred in the bottom, top, left and right 10 % bands of the usable
+    area, against 0.10 for a uniform map"
+  intensity_shortcut: "nested grouped CV (E3 protocol and C grid) on per-image intensity statistics
+    of the usable area only (mean, std, percentiles 1, 5, 25, 50, 75, 95, 99); compared with E1
+    and E3"
+  detector: "accuracy per detector (SE, BSE, unknown) of the E3 out-of-fold predictions"
+  near_duplicates: "cosine similarity of per-image mean ResNet18 embeddings; pairs from different
+    samples with similarity >= 0.95 are listed and the top pairs reviewed visually"
+  low_texture: "patches in the lowest decile of intensity std: accuracy and mean max-probability of
+    the out-of-fold patch predictions, against the other patches"
+
+reporting:
+  - "maps show where the model's evidence lies; they are not mechanistic explanations"
+  - "any metallurgical reading of a map is marked as a hypothesis to be validated by experts"
+  - "the report and the model card leave a section for the project owner's observations"
