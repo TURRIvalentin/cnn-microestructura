@@ -1,0 +1,43 @@
+# Phase 2 — amendment 01. The pre-registration (phase2_preregistration.yaml) stays frozen;
+# this file adds an EXPLORATORY analysis and changes nothing that was pre-registered.
+
+amendment: 1
+date: 2026-12-20
+status: proposed                                 # not executed until the project owner approves
+type: exploratory                                # does not replace or modify any primary result
+amends: configs/experiments/phase2_preregistration.yaml
+
+reason: >-
+  In E3 the inner grouped CV selected C = 0.01, the smallest value of the pre-registered grid
+  [0.01, 0.1, 1, 10], in most outer folds (five-class grouped: ResNet18 11/15,
+  EfficientNet-B0 14/15, ConvNeXt-Tiny 13/15). The optimum may lie below the grid, so the
+  frozen-probe results could underestimate what a linear probe can do. This was noticed after
+  looking at the E1-E6 results; any analysis that follows is therefore post hoc.
+
+changes:
+  - id: E3x
+    name: frozen_probe_wider_c_grid
+    label: EXPLORATORY (post hoc, decided after seeing E1-E6 results)
+    description: E3 nested CV re-run with a wider C grid; everything else identical to E3
+      (features, standardisation, solver, class weights, inner grouped 3-fold CV on image-level
+      macro-F1, ties -> smaller C, temperature on inner out-of-fold logits, same outer folds).
+    backbones: [resnet18, efficientnet_b0, convnext_tiny]
+    C_grid: [1.0e-4, 1.0e-3, 1.0e-2, 1.0e-1, 1.0, 10.0]   # extends the frozen grid downwards
+    label_sets: [five_class, four_class]
+    scheme: grouped                              # 15 outer folds, split seeds 0-2
+    report:
+      - same metrics as E3 (mean ± std across folds, not a confidence interval)
+      - paired per-fold differences vs the primary E3 results; no significance claims
+      - how often each C is selected, and whether the new grid edge (1e-4) is selected
+    outputs: docs/results/phase2/exploratory/ (separate from the primary result files)
+
+not_changed:
+  - every primary result of E1-E7 and E9 stays as computed with the frozen pre-registration
+  - the E7 candidate selection is not revisited, whatever E3x shows
+  - E4 (leakage), E5 and E6 are not re-run with the wider grid
+  - the texture baseline (E2), whose C sits at the upper edge (C = 10 in 12/15 folds), is not
+    part of this amendment
+
+reporting: >-
+  Reported in its own section titled "Exploratory: wider C grid (amendment 01)", clearly
+  labelled exploratory and post hoc, after the primary results and never mixed into their tables.
