@@ -18,12 +18,62 @@ reasons are in [ADR 0001](adr/0001-azure-deployment-architecture.md) (architectu
 ## Prerequisites (owner's machine)
 
 - Azure CLI: `winget install -e --id Microsoft.AzureCLI`, then `az login`.
-- Git Bash (the scripts are bash), Python 3.11 (the repository's `.venv` is enough) and the
-  exported model in `data/models/resnet18_logreg_v1/` (`python scripts/model_lock.py --check`
-  must pass).
+- **A bash shell: Git Bash (comes with Git for Windows) or WSL.** The scripts are bash and do
+  not run in PowerShell or `cmd`. They were tested in Git Bash on Windows (against a stand-in
+  for `az`, not against Azure); Git Bash rewrites arguments that look like POSIX paths, so
+  `common.sh` exempts Azure resource ids (`/subscriptions/...`) from that rewriting. In WSL,
+  install the Azure CLI inside WSL rather than calling the Windows one. The scripts can be
+  called from any directory: they switch to the repository root.
+- Python 3.11 with the project's virtual environment **active** (`source .venv/Scripts/activate`
+  in Git Bash) for `upload_model.sh`, which runs `scripts/model_lock.py`; and the exported
+  model in `data/models/resnet18_logreg_v1/` (`python scripts/model_lock.py --check` must pass).
 - Optionally the GitHub CLI (`gh`) to set secrets from the terminal.
 - **Before the first deploy:** check the prices in the Azure pricing calculator, in
   particular the "Environment Management Hour" open item of ADR 0002.
+- Optional, offline: `az bicep build --file infra/main.bicep` and
+  `az bicep lint --file infra/main.bicep` compile and lint the templates without signing in
+  (CI runs the same checks).
+
+## Phase 5.6 checklist (owner, in order)
+
+Each step needs the previous one. Nothing is billed until step 7.
+
+1. [ ] **Install the Azure CLI** (`winget install -e --id Microsoft.AzureCLI`) and open a new
+   Git Bash window so `az` is on the `PATH`; `az version` shows it.
+2. [ ] **Sign in:** `az login`, then `az account show` and check that the subscription is
+   the one to bill. With several subscriptions: `az account set --subscription <name or id>`.
+3. [ ] **Check costs in the [pricing calculator](https://azure.microsoft.com/pricing/calculator/)**
+   for East US 2: Container Apps (Consumption, 0.5 vCPU / 1 GiB, 0–2 replicas, the expected
+   active seconds and requests), Container Registry Basic, Storage (a few hundred MB),
+   Log Analytics (under the 5 GB free tier), Key Vault (operations only). **Check whether an
+   "Environment Management Hour" charge appears for a Consumption-only environment** (ADR 0002,
+   open item): if it does, stop here and decide on the alternatives in ADR 0002 before going on.
+4. [ ] **Bootstrap:** `bash scripts/azure/bootstrap.sh`; read the summary it shows, type `yes`.
+   Copy the four values it prints (they are identifiers, not passwords).
+5. [ ] **GitHub secrets and variable:** set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
+   `AZURE_SUBSCRIPTION_ID` (secrets) and `AZURE_DEPLOY_PRINCIPAL_ID` (variable) from step 4,
+   plus `BUDGET_AMOUNT` and `ALERT_EMAIL` (secrets, entered by you). See the table below.
+6. [ ] **What-if:** Actions → Deploy → Run workflow with `action=what-if`, `stage=infra`
+   (`confirm` empty). Read the run summary: it lists every resource it would create.
+   **Stop and review it before any deploy.**
+7. [ ] Only after that review: `action=deploy`, `stage=infra`, `confirm=<short sha>`, then the
+   rest of "Bringing the demo up".
+
+## What each script creates and deletes
+
+| script | creates or changes | deletes | billed |
+|---|---|---|---|
+| `bootstrap.sh` | registers 8 resource providers on the subscription; resource group `rg-dferrite-cicd` with identity `id-dferrite-deploy` and its federated credential `github-main` (GitHub, branch `main`); empty resource group `rg-dferrite`; on `rg-dferrite` only, Contributor and a conditional RBAC Administrator role for that identity. Idempotent: what exists is left as is | nothing | free |
+| `set_api_key.sh` | a new version of secret `api-keys` in the Key Vault (with `--rotate`, the new key plus the previous first key); if missing, the role Key Vault Secrets Officer for you on that vault | nothing (older secret versions stay in the vault's history until teardown) | Key Vault operations, cents |
+| `upload_model.sh` | blobs `models/<version>/model.onnx`, `head.npz`, `model.json` (overwritten if present); if missing, the role Storage Blob Data Contributor for you on the models account | nothing | ≈ 46 MB of storage |
+| `kill_switch.sh` | disables the public ingress of `ca-dferrite-api` | nothing | stops request charges; the rest keeps billing |
+| `teardown.sh` | purges the soft-deleted Key Vault so its name can be reused | resource group `rg-dferrite` and everything in it: app, environment, registry and images, storage (model copy, demo site), Key Vault, monitoring, alerts, budget, and the role assignments inside it | stops all billing |
+| `teardown.sh --all` | as above | also `rg-dferrite-cicd` (deployment identity and federated credential) | — |
+
+No script unregisters resource providers (free) or changes GitHub. After `teardown.sh --all`
+the next bootstrap creates a new identity, so update the three `AZURE_*` secrets and the
+variable again. Every script that changes something shows what it will do and waits for
+`yes` (`teardown.sh`: the resource group name).
 
 ## One-time setup
 

@@ -9,7 +9,11 @@
 ## Status (2026-12-20)
 
 5.0–5.5 done (code, Bicep, demo page, scripts and workflow written and tested locally;
-nothing created in Azure). Next: 5.6, by the owner.
+nothing created in Azure). Azure CLI installed; Bicep built and linted offline with no
+warnings; scripts tested in Git Bash against a stand-in for `az`. Next: 5.6, by the owner,
+following the checklist in [DEPLOY.md](../DEPLOY.md#phase-56-checklist-owner-in-order).
+The App Service B1 alternative of ADR 0002 is not written until the owner has checked the
+Container Apps environment meter in the pricing calculator.
 
 ## Stages
 
@@ -37,5 +41,5 @@ Set in ADR 0002 before deployment; not tuned afterwards without a dated amendmen
 
 - Monthly budget amount and alert e-mail: the owner stores them as GitHub repository secrets
   (`BUDGET_AMOUNT`, `ALERT_EMAIL`); they are never committed or written in chat.
-- Azure CLI installation on the owner's machine (`winget install -e --id Microsoft.AzureCLI`),
-  needed for the bootstrap in 5.6.
+- Azure CLI installation on the owner's machine (`winget install -e --id Microsoft.AzureCLI`):
+  done 2026-12-20 (2.94.1, Bicep CLI 0.50.24); `az login` is left to the owner.
