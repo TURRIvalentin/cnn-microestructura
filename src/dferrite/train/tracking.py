@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -12,7 +13,13 @@ import pandas as pd
 
 
 def setup_tracking(experiment: str, root: Path = Path(".")) -> None:
-    """Point MLflow at ``<root>/mlruns`` and select (or create) ``experiment``."""
+    """Point MLflow at ``<root>/mlruns`` and select (or create) ``experiment``.
+
+    The project tracks with plain files (agreed convention). MLflow >= 3.x puts the
+    file store in maintenance mode and requires an explicit opt-in to use it.
+    """
+    os.environ.setdefault("MLFLOW_ALLOW_FILE_STORE", "true")
+    os.environ.setdefault("MLFLOW_DISABLE_AGENT_HINT", "1")
     mlflow.set_tracking_uri((root / "mlruns").resolve().as_uri())
     mlflow.set_experiment(experiment)
 
