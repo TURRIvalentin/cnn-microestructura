@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:*; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>dferrite — microstructure classifier (research demo)</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>dferrite</h1>
+      <p class="lead">Classifies the primary microconstituent of an SEM micrograph of
+        ultrahigh-carbon steel.</p>
+      <p class="lead es" lang="es">Clasifica el microconstituyente principal de una micrografía SEM de acero de ultra alto carbono.</p>
+    </header>
+
+    <aside class="notice" role="note">
+      <strong>Research model, trained on a single alloy family.</strong>
+      It was trained only on SEM micrographs of ultrahigh-carbon steel from one public
+      database (UHCSDB). Results on other steels, microscopes or preparations are not
+      validated. Not for quality-control, acceptance or safety decisions.
+    </aside>
+
+    <section id="status" class="status" aria-live="polite">
+      <span class="dot" id="status-dot"></span>
+      <span id="status-text">Checking the service…</span>
+    </section>
+
+    <section class="card">
+      <form id="form">
+        <label for="file">Micrograph (PNG, TIFF or JPEG, up to 5 MB)</label>
+        <input id="file" name="file" type="file" accept="image/png,image/tiff,image/jpeg,.tif,.tiff" required>
+        <label for="magnification">Magnification (optional, e.g. 1000)</label>
+        <input id="magnification" name="magnification" type="number" min="1" step="any" placeholder="e.g. 1000">
+        <button id="submit" type="submit" disabled>Classify</button>
+      </form>
+      <div id="preview-wrap" hidden><img id="preview" alt="Selected micrograph"></div>
+    </section>
+
+    <section id="result" class="card" hidden aria-live="polite">
+      <h2>Result</h2>
+      <p class="prediction"><span id="predicted"></span> <span id="confidence" class="muted"></span></p>
+      <p id="low-confidence" class="warning" hidden>
+        Low confidence: in cross-validation, predictions below the 0.6 threshold were right
+        only about 56 % of the time. Treat this result with caution.
+      </p>
+      <h3>Probabilities</h3>
+      <ul id="probabilities" class="bars"></ul>
+      <div id="warnings-wrap" hidden>
+        <h3>Warnings</h3>
+        <ul id="warnings" class="warnings"></ul>
+      </div>
+      <p class="muted small" id="model-id"></p>
+    </section>
+
+    <p id="error" class="error" role="alert" hidden></p>
+
+    <footer>
+      <p><strong>Privacy:</strong> images are processed in memory and are not stored or logged.</p>
+      <p><strong>Data:</strong> the model was trained on the UltraHigh Carbon Steel micrograph
+        DataBase (UHCSDB), B.L. DeCost et al., <em>Integrating Materials and Manufacturing
+        Innovation</em> 6(2):197–205, 2017, licensed under
+        <a href="http://creativecommons.org/licenses/by/3.0/us/" rel="noopener noreferrer" target="_blank">CC BY 3.0 US</a>.</p>
+      <p class="muted small">Cross-validated macro-F1 0.75 ± 0.08 (mean ± std over folds; five classes).
+        The service sleeps when unused, so the first request can take up to a minute.</p>
+    </footer>
+  </main>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
