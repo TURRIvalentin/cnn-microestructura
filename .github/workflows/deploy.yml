@@ -1,0 +1,229 @@
+name: Deploy
+
+# Manual only. Required reviewers are not available for environments in private
+# repositories outside GitHub Enterprise (ADR 0001), so the gate is:
+#   - workflow_dispatch from main, by the repository owner only;
+#   - action=what-if (default) only previews; action=deploy also needs `confirm` equal to the
+#     short SHA of the commit being deployed.
+# Stages (docs/DEPLOY.md): infra (no app) -> owner sets the API key and uploads the model ->
+# full (image + app + demo site + smoke test, rollback to the previous image on failure).
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "what-if previews changes; deploy applies them"
+        type: choice
+        options: [what-if, deploy]
+        default: what-if
+      stage:
+        description: "infra = everything except the app; full = infra + image + app + demo"
+        type: choice
+        options: [infra, full]
+        default: full
+      confirm:
+        description: "For action=deploy: the 7-character SHA of the commit being deployed"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  RG: rg-dferrite
+  DEPLOYMENT: main
+  APP: ca-dferrite-api
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Gate
+        env:
+          ACTION: ${{ inputs.action }}
+          CONFIRM: ${{ inputs.confirm }}
+          HAS_CLIENT: ${{ secrets.AZURE_CLIENT_ID != '' }}
+          HAS_BUDGET: ${{ secrets.BUDGET_AMOUNT != '' }}
+          HAS_EMAIL: ${{ secrets.ALERT_EMAIL != '' }}
+          HAS_PRINCIPAL: ${{ vars.AZURE_DEPLOY_PRINCIPAL_ID != '' }}
+        run: |
+          short="${GITHUB_SHA::7}"
+          for v in HAS_CLIENT HAS_BUDGET HAS_EMAIL HAS_PRINCIPAL; do
+            [ "${!v}" = "true" ] || { echo "::error::missing repository secret/variable ($v)"; exit 1; }
+          done
+          if [ "$ACTION" = "deploy" ] && [ "$CONFIRM" != "$short" ]; then
+            echo "::error::action=deploy needs confirm=$short (the commit being deployed)"
+            exit 1
+          fi
+          echo "Gate passed: action=$ACTION stage=${{ inputs.stage }} commit=$short"
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Parameters
+        id: params
+        env:
+          STAGE: ${{ inputs.stage }}
+          SUB: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          az config set extension.use_dynamic_install=yes_without_prompt -o none
+          # Keep the budget's original start date on updates (it cannot move).
+          url="https://management.azure.com/subscriptions/$SUB/resourceGroups/$RG/providers/Microsoft.Consumption/budgets/budget-dferrite?api-version=2023-05-01"
+          start="$(az rest --method get --url "$url" --query properties.timePeriod.startDate -o tsv 2>/dev/null || true)"
+          start="${start:0:10}"
+          [ -n "$start" ] || start="$(date -u +%Y-%m-01)"
+          echo "budget_start=$start" >> "$GITHUB_OUTPUT"
+          if [ "$STAGE" = "full" ]; then echo "deploy_app=true" >> "$GITHUB_OUTPUT"; else echo "deploy_app=false" >> "$GITHUB_OUTPUT"; fi
+          prev="$(az containerapp show -n "$APP" -g "$RG" --query 'properties.template.containers[0].image' -o tsv 2>/dev/null || true)"
+          echo "previous_image=$prev" >> "$GITHUB_OUTPUT"
+          echo "Previous image: ${prev:-none}"
+
+      - name: What-if
+        env:
+          BUDGET: ${{ secrets.BUDGET_AMOUNT }}
+          EMAIL: ${{ secrets.ALERT_EMAIL }}
+          PRINCIPAL: ${{ vars.AZURE_DEPLOY_PRINCIPAL_ID }}
+        run: |
+          az deployment group what-if -g "$RG" -n "$DEPLOYMENT" --template-file infra/main.bicep \
+            --parameters deployApp=${{ steps.params.outputs.deploy_app }} imageTag="$GITHUB_SHA" \
+              deployPrincipalId="$PRINCIPAL" budgetAmount="$BUDGET" alertEmail="$EMAIL" \
+              budgetStartDate="${{ steps.params.outputs.budget_start }}" | tee whatif.txt
+          {
+            echo "## What-if (${{ inputs.stage }}) for ${GITHUB_SHA::7}"
+            echo '```'
+            sed 's/\x1b\[[0-9;]*m//g' whatif.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy infrastructure
+        if: inputs.action == 'deploy' && inputs.stage == 'infra'
+        env:
+          BUDGET: ${{ secrets.BUDGET_AMOUNT }}
+          EMAIL: ${{ secrets.ALERT_EMAIL }}
+          PRINCIPAL: ${{ vars.AZURE_DEPLOY_PRINCIPAL_ID }}
+        run: |
+          az deployment group create -g "$RG" -n "$DEPLOYMENT" --template-file infra/main.bicep \
+            --parameters deployApp=false imageTag="$GITHUB_SHA" deployPrincipalId="$PRINCIPAL" \
+              budgetAmount="$BUDGET" alertEmail="$EMAIL" \
+              budgetStartDate="${{ steps.params.outputs.budget_start }}" -o none
+          echo "Infrastructure deployed. Next: set_api_key.sh and upload_model.sh (docs/DEPLOY.md)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build and push the image
+        if: inputs.action == 'deploy' && inputs.stage == 'full'
+        run: |
+          registry="$(az deployment group show -g "$RG" -n "$DEPLOYMENT" --query properties.outputs.registryName.value -o tsv)"
+          [ -n "$registry" ] || { echo "::error::run stage=infra first"; exit 1; }
+          server="$(az acr show -n "$registry" --query loginServer -o tsv)"
+          az acr login -n "$registry"
+          docker build -t "$server/dferrite-api:$GITHUB_SHA" .
+          docker push "$server/dferrite-api:$GITHUB_SHA"
+
+      - name: Deploy app
+        id: app
+        if: inputs.action == 'deploy' && inputs.stage == 'full'
+        env:
+          BUDGET: ${{ secrets.BUDGET_AMOUNT }}
+          EMAIL: ${{ secrets.ALERT_EMAIL }}
+          PRINCIPAL: ${{ vars.AZURE_DEPLOY_PRINCIPAL_ID }}
+        run: |
+          az deployment group create -g "$RG" -n "$DEPLOYMENT" --template-file infra/main.bicep \
+            --parameters deployApp=true imageTag="$GITHUB_SHA" deployPrincipalId="$PRINCIPAL" \
+              budgetAmount="$BUDGET" alertEmail="$EMAIL" \
+              budgetStartDate="${{ steps.params.outputs.budget_start }}" -o none
+          out() { az deployment group show -g "$RG" -n "$DEPLOYMENT" --query "properties.outputs.$1.value" -o tsv; }
+          echo "fqdn=$(out appFqdn)" >> "$GITHUB_OUTPUT"
+          echo "web_account=$(out webAccountName)" >> "$GITHUB_OUTPUT"
+          echo "demo_origin=$(out demoOrigin)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the demo page
+        if: inputs.action == 'deploy' && inputs.stage == 'full'
+        env:
+          FQDN: ${{ steps.app.outputs.fqdn }}
+          WEB: ${{ steps.app.outputs.web_account }}
+        run: |
+          site="$RUNNER_TEMP/web"
+          cp -r web "$site"
+          printf 'window.DFERRITE_API = "https://%s";\n' "$FQDN" > "$site/config.js"
+          # Production CSP: connect only to this API (drop the localhost allowance).
+          sed -i "s|connect-src 'self' https: http://localhost:\* http://127.0.0.1:\*|connect-src 'self' https://$FQDN|" "$site/index.html"
+          grep -q "connect-src 'self' https://$FQDN;" "$site/index.html"
+          az storage blob service-properties update --account-name "$WEB" --auth-mode login \
+            --static-website --index-document index.html --404-document index.html -o none
+          for attempt in 1 2 3 4 5 6; do
+            az storage blob upload-batch --account-name "$WEB" --auth-mode login -d '$web' \
+              -s "$site" --overwrite -o none && break
+            [ "$attempt" = 6 ] && exit 1
+            sleep 20
+          done
+
+      - name: Smoke test
+        id: smoke
+        if: inputs.action == 'deploy' && inputs.stage == 'full'
+        env:
+          FQDN: ${{ steps.app.outputs.fqdn }}
+          ORIGIN: ${{ steps.app.outputs.demo_origin }}
+        run: |
+          url="https://$FQDN"
+          status() { curl -s -o /dev/null -w '%{http_code}' --max-time 90 "$@"; }
+          code=000
+          for i in $(seq 1 30); do   # cold start: image pull + model download
+            code="$(curl -s -o health.json -w '%{http_code}' --max-time 90 "$url/health" || true)"
+            [ "$code" = "200" ] && break
+            sleep 10
+          done
+          [ "$code" = "200" ] || { echo "::error::/health answered $code"; exit 1; }
+          got="$(python3 -c "import json; print(json.load(open('health.json'))['model']['onnx_sha256'])")"
+          want="$(python3 -c "import json; print(json.load(open('deploy/model.lock.json'))['files']['model.onnx']['sha256'])")"
+          [ "$got" = "$want" ] || { echo "::error::model SHA-256 $got != lock $want"; exit 1; }
+          [ "$(status -X POST -H 'Content-Type: image/png' --data-binary x "$url/predict")" = "401" ]
+          [ "$(status "$url/docs")" = "404" ]
+          [ "$(status -X OPTIONS -H "Origin: $ORIGIN" -H 'Access-Control-Request-Method: POST' \
+                -H 'Access-Control-Request-Headers: content-type' "$url/demo/predict")" = "200" ]
+          [ "$(status -X OPTIONS -H 'Origin: https://example.org' -H 'Access-Control-Request-Method: POST' \
+                "$url/demo/predict")" = "400" ]
+          # A synthetic 645x522 grey PNG (standard library only): one real demo prediction.
+          python3 - <<'EOF'
+          import random, struct, zlib
+          w, h = 645, 522
+          random.seed(0)
+          rows = b"".join(b"\x00" + bytes(random.randrange(40, 200) for _ in range(w)) for _ in range(h))
+          def chunk(t, d):
+              return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)) \
+              + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+          open("probe.png", "wb").write(png)
+          EOF
+          [ "$(status -X POST -H 'Content-Type: image/png' --data-binary @probe.png "$url/demo/predict")" = "200" ]
+          head -c 6000000 /dev/zero > big.bin
+          [ "$(status -X POST -H 'Content-Type: image/png' --data-binary @big.bin "$url/demo/predict")" = "413" ]
+          limited=no
+          for i in $(seq 1 8); do
+            [ "$(status -X POST -H 'Content-Type: image/png' --data-binary @probe.png "$url/demo/predict")" = "429" ] && { limited=yes; break; }
+          done
+          [ "$limited" = "yes" ] || { echo "::error::demo per-IP limit not enforced through the ingress"; exit 1; }
+          {
+            echo "## Deployed ${GITHUB_SHA::7}"
+            echo "- API: $url (model SHA-256 ${got:0:16}…)"
+            echo "- Demo: $ORIGIN"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Roll back to the previous image
+        if: failure() && inputs.action == 'deploy' && inputs.stage == 'full' && steps.params.outputs.previous_image != ''
+        env:
+          PREVIOUS: ${{ steps.params.outputs.previous_image }}
+        run: |
+          echo "::warning::rolling back to $PREVIOUS"
+          az containerapp update -n "$APP" -g "$RG" --image "$PREVIOUS" -o none
+          echo "Rolled back to $PREVIOUS after a failed deploy." >> "$GITHUB_STEP_SUMMARY"
