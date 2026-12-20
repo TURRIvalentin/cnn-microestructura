@@ -1,10 +1,7 @@
 # Allowlist: only what the image needs. Data, models, weights and secrets never enter
 # the build context.
 *
-!pyproject.toml
-!README.md
-!LICENSE
-!src/
-!requirements/
+!src/dferrite/
+!requirements/api.lock.txt
 **/__pycache__
 **/*.pyc

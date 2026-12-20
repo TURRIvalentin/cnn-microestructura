@@ -1,5 +1,6 @@
 # Top-level runtime requirements of the API image (no torch, pandas or scikit-learn).
-# Regenerate the lock with:  see docs/API.md, "Updating the lock file".
+# The image installs requirements/api.lock.txt (hash-pinned with pip-compile --generate-hashes);
+# regenerate it as described in docs/API.md, "Updating the lock file".
 fastapi>=0.115
 uvicorn>=0.30
 onnxruntime>=1.18
