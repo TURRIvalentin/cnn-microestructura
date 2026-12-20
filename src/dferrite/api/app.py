@@ -25,7 +25,8 @@ Configuration (environment variables; defaults in :class:`Settings`):
 ``LOW_CONFIDENCE``, ``MAX_IMAGE_PIXELS``, ``ONNX_THREADS``, ``MAX_CONCURRENT``,
 ``API_KEYS``, ``API_RATE_PER_MIN``, ``DEMO_ENABLED``, ``DEMO_RATE_PER_MIN``,
 ``DEMO_RATE_PER_DAY``, ``DEMO_GLOBAL_RATE_PER_MIN``, ``FORWARDED_HOPS``, ``CORS_ORIGINS``,
-``DOCS_ENABLED``, ``BODY_TIMEOUT_S``, ``PREDICT_TIMEOUT_S``, ``QUEUE_TIMEOUT_S``.
+``DOCS_ENABLED``, ``BODY_TIMEOUT_S``, ``PREDICT_TIMEOUT_S``, ``QUEUE_TIMEOUT_S``,
+``APPLICATIONINSIGHTS_CONNECTION_STRING`` (telemetry, see :mod:`dferrite.api.telemetry`).
 """
 
 from __future__ import annotations
@@ -60,6 +61,7 @@ from dferrite.infer.preprocess import CONTENT_TYPES, InputError
 from dferrite.infer.remote import ManagedIdentity, fetch_files
 
 from .limits import ApiKeys, Rate, RateLimiter, client_ip, retry_after
+from .telemetry import Telemetry
 
 logger = logging.getLogger("dferrite.api")
 if not logger.handlers:  # uvicorn configures only its own loggers
@@ -106,6 +108,7 @@ class Settings:
     body_timeout_s: float = 15.0
     predict_timeout_s: float = 10.0
     queue_timeout_s: float = 5.0
+    appinsights_connection_string: str = field(default="", repr=False)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> Settings:
@@ -150,6 +153,7 @@ class Settings:
             body_timeout_s=float(get("BODY_TIMEOUT_S", d.body_timeout_s)),
             predict_timeout_s=float(get("PREDICT_TIMEOUT_S", d.predict_timeout_s)),
             queue_timeout_s=float(get("QUEUE_TIMEOUT_S", d.queue_timeout_s)),
+            appinsights_connection_string=get("APPLICATIONINSIGHTS_CONNECTION_STRING", ""),
         )
 
 
@@ -345,6 +349,9 @@ def create_app(settings: Settings | None = None, predictor: Predictor | None = N
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.telemetry = Telemetry.from_connection_string(
+            settings.appinsights_connection_string
+        )
         if app.state.predictor is None:
             try:
                 app.state.predictor = await asyncio.to_thread(load_predictor, settings)
@@ -352,6 +359,8 @@ def create_app(settings: Settings | None = None, predictor: Predictor | None = N
             except Exception as exc:  # the service stays up and reports 503
                 logger.error("model not loaded: %s: %s", type(exc).__name__, exc)
         yield
+        if app.state.telemetry is not None:
+            app.state.telemetry.close()
 
     docs = settings.docs_enabled
     app = FastAPI(
@@ -364,6 +373,7 @@ def create_app(settings: Settings | None = None, predictor: Predictor | None = N
         openapi_url="/openapi.json" if docs else None,
     )
     app.state.predictor = predictor
+    app.state.telemetry = None
     try:
         app.state.limits = Limits(settings)
     except ValueError as exc:  # invalid keys: fail closed, /predict rejects everything
@@ -390,6 +400,18 @@ def create_app(settings: Settings | None = None, predictor: Predictor | None = N
         start = time.perf_counter()
         response = await call_next(request)
         response.headers["X-Request-ID"] = request_id
+        elapsed = time.perf_counter() - start
+        route = request.scope.get("route")
+        telemetry: Telemetry | None = request.app.state.telemetry
+        if telemetry is not None:
+            telemetry.track_request(
+                request_id=request_id,
+                method=request.method,
+                path=getattr(route, "path", "unmatched"),  # route template, never the raw URL
+                status=response.status_code,
+                duration_s=elapsed,
+                predicted_class=getattr(request.state, "predicted_class", None),
+            )
         logger.info(
             "request_id=%s method=%s path=%s status=%d bytes=%s latency_ms=%.1f class=%s",
             request_id,
@@ -397,7 +419,7 @@ def create_app(settings: Settings | None = None, predictor: Predictor | None = N
             request.url.path,
             response.status_code,
             getattr(request.state, "body_bytes", "-"),
-            1000 * (time.perf_counter() - start),
+            1000 * elapsed,
             getattr(request.state, "predicted_class", "-"),
         )
         return response
