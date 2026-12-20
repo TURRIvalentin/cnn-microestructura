@@ -20,6 +20,18 @@ If you use this data, cite:
 > microstructure datasets*. Integrating Materials and Manufacturing Innovation, 6(2):197–205, 2017.
 > doi: [10.1007/s40192-017-0097-0](https://doi.org/10.1007/s40192-017-0097-0)
 
+## Inference API
+
+A FastAPI service (`POST /predict` with the raw image, `GET /health`) serves the deployment
+model through ONNX Runtime, with confidence and domain warnings. The model is not in the
+repository or the image: it is mounted at runtime. See [docs/API.md](docs/API.md) and the
+[model card](docs/MODEL_CARD.md).
+
+```bash
+docker build -t dferrite-api .
+docker run --rm -p 8000:8000 --read-only --tmpfs /tmp   -v "$PWD/data/models/resnet18_logreg_v1:/models/resnet18_logreg_v1:ro" dferrite-api
+```
+
 ## Future extensions
 
 - **Domain-specific pretrained encoders (Phase 2, E8).** Compare the ImageNet weights with

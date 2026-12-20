@@ -14,6 +14,7 @@ mean ± std across folds describes fold-to-fold variability; **it is not a confi
 | Input | Grayscale micrograph. The SEM data bar is cropped (bottom 38 px for UHCSDB), the image is tiled into 224 px patches at native resolution (3×3 for 645×484) and patch probabilities are averaged per image |
 | Output | Probability for each class: `spheroidite`, `network`, `spheroidite+widmanstatten`, `pearlite`, `pearlite+spheroidite` |
 | Training data | All 759 UHCSDB images with a sample id (43 samples, 6831 patches) |
+| Serving | ONNX backbone + NumPy head, SHA-256 verified on load; see [API.md](API.md) |
 | Code / version | This repository; metadata in [`docs/results/phase2/deployment_candidate_resnet18_logreg_v1.json`](results/phase2/deployment_candidate_resnet18_logreg_v1.json). Weights are not committed |
 | License | Code MIT. Training data CC BY 3.0 US (DeCost et al., 2017), see [DATA.md](DATA.md) |
 
@@ -119,8 +120,9 @@ Four classes, without `network`: macro-F1 0.707 ± 0.104.
 - **Attribution.** The training data is CC BY 3.0 US and must be attributed to DeCost et al.
   (2017). The figures in this repository are adapted micrographs with attribution.
 - **Risk.** The main risk is misuse outside the intended domain. The model has no out-of-domain
-  detector; the API in Phase 4 will flag low-confidence predictions and inputs outside the
-  training conditions.
+  detector. The API ([API.md](API.md)) flags low-confidence predictions (threshold 0.6:
+  in the CV, 84 % coverage with 0.93 accuracy among unflagged images) and some inputs outside
+  the training conditions; these warnings are heuristics, not a guarantee.
 
 ## Owner's observations
 
