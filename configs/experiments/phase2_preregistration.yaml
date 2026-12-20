@@ -1,0 +1,189 @@
+# Phase 2 pre-registration — written and committed BEFORE any experiment is run.
+# Anything not listed here is not tuned. Deviations must be recorded in `deviations` with a reason
+# and date, and reported next to the results.
+
+version: 1
+date: 2026-12-20
+data_config: configs/data/uhcsdb.yaml          # 759 images, 43 samples, 5 classes
+
+# ---------------------------------------------------------------- evaluation
+evaluation:
+  cv: repeated stratified grouped 5-fold over all samples (splits.csv, scheme=grouped)
+  seeds: [0, 1, 2]                              # 15 outer folds
+  held_out_test: none
+  unit: image                                   # patch probabilities averaged per image
+  primary_metric: macro_f1                      # used for the single selection rule below
+  metrics:                                      # all at image level, per fold
+    - balanced_accuracy
+    - macro_f1
+    - per_class_f1
+    - accuracy                                  # secondary
+  secondary:
+    - "patch-level balanced_accuracy and macro_f1"
+    - "per magnification range (dferrite.eval.stats.magnification_bin) - n images, accuracy,
+      and balanced_accuracy only for ranges with >= 2 classes"
+    - "calibration - expected calibration error (15 equal-width bins) and multiclass Brier
+      score, before and after temperature scaling"
+  aggregation: mean ± std across folds; std is fold-to-fold variability, NOT a confidence interval
+  confusion_matrix: pooled out-of-fold predictions per repeat, row-normalised, averaged over repeats
+  model_comparison: paired per-fold differences on identical folds (mean ± std, folds won);
+    no significance claims
+  label_sets:
+    five_class: [spheroidite, network, spheroidite+widmanstatten, pearlite, pearlite+spheroidite]
+    four_class: [spheroidite, spheroidite+widmanstatten, pearlite, pearlite+spheroidite]
+    four_class_note: network removed from training AND evaluation (models retrained), same folds
+      with network images dropped; reported because network is separable by scale alone
+
+# --------------------------------------------------------------- shared rules
+rules:
+  hyperparameter_tuning: only the grids below, only in inner grouped 3-fold CV inside each outer
+    training set (inner metric = image-level macro_f1); never on the outer validation fold
+  class_imbalance: class_weight=balanced (logistic regression); inverse-frequency weighted
+    cross-entropy (fine-tuning); no resampling
+  input: grayscale, SEM data bar cropped (crop.bottom=38), 224 px patches from the 3x3 grid,
+    native resolution, no resizing
+  cnn_input: grey replicated to 3 channels, ImageNet mean/std normalisation (timm data config)
+  determinism: numpy/torch seeds = outer seed; torch.use_deterministic_algorithms(True);
+    DataLoader num_workers=0
+  tracking: MLflow (local ./mlruns, git-ignored), one run per (experiment, model, scheme,
+    label_set, repeat, fold) plus a parent summary run
+
+logistic_regression: &logreg
+  solver: lbfgs
+  max_iter: 5000
+  class_weight: balanced
+  C_grid: [0.01, 0.1, 1.0, 10.0]                # tuned in inner folds
+  preprocessing: StandardScaler
+
+# ----------------------------------------------------------------- experiments (run in order)
+experiments:
+  - id: E0
+    name: infrastructure
+    description: metrics, CV runner, feature cache, MLflow logging, unit tests; re-benchmark CPU
+      speed. Produces no model results.
+
+  - id: E1
+    name: magnification_only_control
+    features: [log10(magnification)]            # um_per_px is redundant (mag x um/px = 190.7)
+    model:
+      <<: *logreg
+      preprocessing: SplineTransformer(n_knots=5, degree=3) + StandardScaler
+    unit_note: one feature per image, no patches
+
+  - id: E2
+    name: texture_baseline
+    features_per_patch:
+      glcm: {levels: 64, distances: [1, 2, 4, 8], angles_deg: [0, 45, 90, 135], symmetric: true,
+             normed: true, props: [contrast, dissimilarity, homogeneity, energy, correlation],
+             angle_aggregation: mean}           # 20 features, rotation-averaged
+      lbp: [{P: 8, R: 1, method: uniform}, {P: 16, R: 2, method: uniform}]   # 10 + 18 bins
+      intensity_statistics: excluded            # avoid learning brightness/contrast artefacts
+    model: *logreg
+
+  - id: E3
+    name: frozen_backbone_linear_probe
+    backbones:                                  # ImageNet-1k weights from the Hugging Face Hub
+      - {timm: resnet18.a1_in1k, revision: 491b427b45c94c7fb0e78b5474cc919aff584bbf}
+      - {timm: efficientnet_b0.ra_in1k, revision: 1b5383e5f79cc0f7fc067e372f8f26a5fa73f26a}
+      - {timm: convnext_tiny.fb_in1k, revision: b43a6303c9fcf176d2d707478a128c2c91e93528}
+    embedding: global average pool (num_classes=0), eval mode, computed once per patch and cached
+    augmentation: none                          # standard linear probing
+    model: *logreg
+
+  - id: E4
+    name: data_leakage
+    description: E1, E2 and the three E3 probes re-run with scheme=image (same seeds, 15 folds).
+    report: per model and metric, mean ± std under each scheme and the inflation
+      (image - grouped); main result of the project, written up in docs/
+
+  - id: E5
+    name: four_class_report
+    description: E1, E2 and E3 retrained and evaluated on four_class (grouped scheme; also
+      image scheme for the leakage comparison)
+
+  - id: E6
+    name: calibration_report
+    description: calibration metrics for E1-E3; temperature fitted on inner-fold out-of-fold
+      probabilities of the selected C, applied to the outer fold
+
+  - id: E7
+    name: fine_tuning
+    candidate_rule: E3 backbone with the highest mean five_class grouped macro_f1; ties
+      (difference < 0.005) go to the smaller model. If the candidate is convnext_tiny
+      (~8 h of CPU), ask before running.
+    folds: repeat 0 only (5 folds, split seed 0), for CPU cost; compared pairwise with the same
+      backbone's E3 probe on those 5 folds
+    label_set: five_class
+    training:
+      seed: "1000 * split_seed + fold (python, numpy and torch, incl. the DataLoader generator)"
+      epochs: 6                                 # fixed; no early stopping, final weights used
+      samples_per_epoch: 4 random 224 px crops per training image (inside the usable area)
+      batch_size: 32
+      drop_last: true
+      shuffle: every epoch, seeded torch.Generator
+      initialisation: pinned ImageNet-1k weights (E3 revisions); new linear head via timm
+        reset_classifier (timm default init) on global-average-pooled features
+      optimizer: {name: AdamW, betas: [0.9, 0.999], eps: 1.0e-8}
+      lr: {backbone: 1.0e-4, head: 1.0e-3}
+      weight_decay: {value: 0.05, not_applied_to: biases and normalisation parameters}
+      scheduler: "per step; linear warm-up from 1 % to 100 % of each group's lr during epoch 1,
+        then cosine decay to 0 at the end of epoch 6"
+      batchnorm: "train mode while training (running statistics updated, momentum 0.1, affine
+        parameters trained); eval mode for inference. convnext_tiny uses LayerNorm (no batch
+        statistics)"
+      regularisation: drop_rate 0, drop_path_rate 0, no label smoothing, no gradient clipping,
+        no EMA, no mixed precision (float32)
+      loss: "weighted cross-entropy, weight_c = n_train / (n_classes * n_train_c), computed per
+        fold on training images"
+      augmentation:                             # physically plausible, no rescaling
+        dihedral: random rotation by 90 deg multiples + horizontal flip (8 symmetries)
+        brightness: ±10 %
+        contrast: ±10 %
+        gaussian_noise: {sigma: 0.01, probability: 0.5}   # on [0, 1] intensities
+      checkpointing: "after every epoch, per fold: model, optimiser, scheduler, epoch and all RNG
+        states under data/checkpoints/E7/<backbone>/fold<k>/ (git-ignored); a re-launch resumes
+        each fold from its last complete epoch; finished folds are skipped; out-of-fold
+        predictions saved per fold"
+    evaluation: 3x3 grid patches, no test-time augmentation
+
+  - id: E9
+    name: scale_sensitivity
+    backbone: resnet18.a1_in1k                  # E3 probe unchanged (trained at native scale)
+    procedure: "crop the data bar, rescale each validation image by s in {0.75, 1.25} (PIL
+      bicubic, with antialiasing on downscale), re-grid 224 px patches over the rescaled usable
+      area, embed, and predict with that fold's E3 probe (same C and temperature)"
+    label_sets: [five_class, four_class]
+    scheme: grouped
+    report: metric(scaled) - metric(native) per fold (mean ± std), overall and per
+      magnification range of the original image
+
+  - id: E8
+    name: micronet_encoders                     # optional
+    description: ImageNet vs MicroNet (NASA) pretrained encoders. Code prepared; weights are NOT
+      downloaded without explicit approval.
+
+compute_budget:
+  measured_cpu_throughput_img_per_s:            # 2026-12-20, 12 threads, batch 64/32
+    resnet18: {inference: 28, train: 9}
+    efficientnet_b0: {inference: 27, train: 7}
+    convnext_tiny: {inference: 12, train: 3}
+  estimates: E3 embeddings ~20 min (6 831 patches x 3 backbones); E1/E2/E4-E6 minutes;
+    E7 ~3 h for resnet18 or efficientnet_b0, ~8 h for convnext_tiny
+
+execution_order: [E0, E1, E2, E3, E4, E5, E6, E9, E7, E8]
+checkpoint_for_review: after E6, results are reviewed before E7 is launched
+
+reporting_declarations:                         # must appear verbatim in substance in the report
+  - "mean ± std across folds describes fold-to-fold variability; it is not a confidence interval"
+  - "E7's backbone is selected using E3 results on the same outer folds used to evaluate E7, which
+    introduces a slight optimistic selection bias"
+  - "E7 is evaluated on 5 folds only; it is compared with its E3 probe through paired per-fold
+    differences, and no statistical significance is claimed"
+  - "E4 (data leakage) does not include the fine-tuned model"
+  - "every amendment to this pre-registration is listed with its date and reason"
+
+amendments_policy: "this file is frozen once committed. Any later change is a separate, dated,
+  committed file configs/experiments/phase2_amendment_<NN>.yaml stating what changes and why,
+  and it is cited in the report"
+
+deviations: []
