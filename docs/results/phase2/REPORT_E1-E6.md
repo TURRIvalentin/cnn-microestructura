@@ -66,7 +66,7 @@ split seeds 0, 1, 2. Backbones are ImageNet-1k weights pinned by Hugging Face re
 
 Splitting by image instead of by sample inflates macro-F1 by **+0.14 to +0.18** for every
 image-based model (four classes: +0.15 to +0.20). It barely changes the magnification-only
-control, which has nothing sample-specific to memorise. An image-level split would report ≈ 0.90
+control, which has little sample-specific information to memorise. An image-level split would report ≈ 0.90
 macro-F1 for a model whose honest estimate is ≈ 0.75. This is the main methodological result so far.
 The fine-tuned model is not part of E4 (declaration 4).
 

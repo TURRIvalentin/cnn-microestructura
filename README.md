@@ -1,17 +1,26 @@
 # dferrite
 
+[![CI](https://github.com/TURRIvalentin/cnn-microestructura/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/TURRIvalentin/cnn-microestructura/actions/workflows/ci.yml)
+
 > **Resumen.** Clasificación de microestructuras de acero en micrografías SEM con transfer
-> learning (UHCSDB: 759 imágenes de 43 muestras, cinco clases). El resultado principal es
-> metodológico: separando las micrografías por imagen, el macro-F1 ronda 0,90; manteniendo
+> learning sobre UHCSDB: se usan 759 de sus 961 imágenes (43 muestras) y 5 de sus 7 clases; se
+> excluyeron las 158 imágenes sin `sample_id` y las clases `martensite` y
+> `pearlite+widmanstatten` ([impacto](docs/DATA.md#from-raw-data-to-the-manifest)). El
+> resultado principal es metodológico: separando las micrografías por imagen, el macro-F1 ronda
+> 0,90; manteniendo
 > juntas las imágenes de cada muestra física, la estimación honesta de los mismos modelos es
 > de alrededor de 0,75, y el mejor modelo supera en todos los folds a un clasificador que solo
 > ve la magnificación.
 
 Classifying steel microstructures in SEM micrographs with transfer learning, evaluated so
 that the numbers mean something. Developed on the public Ultrahigh Carbon Steel micrograph
-database (UHCSDB, 759 images from 43 samples, five classes); the pipeline is
-dataset-agnostic and only needs a `labels.csv` manifest
-([contract](docs/DATA.md)).
+database (UHCSDB): 759 of its 961 images (43 samples) and 5 of its 7 classes, after excluding
+the 158 images without a `sample_id` and the classes `martensite` and `pearlite+widmanstatten`
+([impact](docs/DATA.md#from-raw-data-to-the-manifest)). The pipeline is dataset-agnostic and
+only needs a `labels.csv` manifest ([contract](docs/DATA.md#manifest-contract-labelscsv)).
+
+The name `dferrite` comes from the long-term goal, delta ferrite; today the model classifies
+UHCSDB microconstituents.
 
 **The main result is methodological.** Splitting the micrographs by image, as is common,
 reports a macro-F1 of about **0.90**. Keeping the images of each physical sample together,
@@ -23,10 +32,11 @@ a classifier that only sees the magnification in every fold.
 ![Macro-F1 under a sample-grouped and an image-level split, per model](docs/figures/leakage_macro_f1.png)
 
 Several micrographs come from the same physical sample. With an image-level split, images of
-one sample land in training and validation at once, and the model is rewarded for recognising
-the sample rather than the microstructure. The table gives mean ± std across the 15 outer
-folds (5-fold cross-validation × 3 seeds, same seeds for both splits); the std describes
-fold-to-fold variability and **is not a confidence interval**.
+one sample land in training and validation at once, and the model is plausibly rewarded for
+recognising the sample rather than the microstructure. The table gives mean ± std across the 15
+outer folds (5-fold cross-validation × 3 seeds). Both splits use the same seeds (0, 1, 2), but
+the partitions differ, so the folds are not paired: the inflation is the difference of the two
+means. The std describes fold-to-fold variability and **is not a confidence interval**.
 
 | model | macro-F1, split by sample | macro-F1, split by image | inflation |
 |---|---|---|---|
@@ -37,7 +47,8 @@ fold-to-fold variability and **is not a confidence interval**.
 | ConvNeXt-Tiny (frozen) | 0.748 ± 0.096 | 0.900 ± 0.020 | +0.152 |
 
 Every model that looks at the image gains +0.14 to +0.18 from the leaky split; the
-magnification-only control, which has nothing sample-specific to memorise, barely moves.
+magnification-only control, which has little sample-specific information to memorise, barely
+moves.
 Without the `network` class the inflation is +0.15 to +0.20
 ([four-class figure](docs/figures/leakage_macro_f1_four_class.png)). Details: experiment E4
 in the [Phase 2 report](docs/results/phase2/REPORT_E1-E6.md#e4--data-leakage-split-by-image-vs-by-sample).
@@ -48,7 +59,10 @@ All numbers come from repeated, stratified 5-fold cross-validation **grouped by 
 (seeds 0, 1, 2: 15 outer folds), with **no held-out test set**: the dataset has only 43
 samples. The protocol, models and hyperparameter grids were pre-registered
 ([`phase2_preregistration.yaml`](configs/experiments/phase2_preregistration.yaml)) before
-any result was seen.
+any result was seen. Later amendments and post hoc analyses are labelled as such where they are
+reported: amendment 01 (an exploratory wider C grid,
+[`phase2_amendment_01.yaml`](configs/experiments/phase2_amendment_01.yaml)) has its own
+[report](docs/results/phase2/exploratory/REPORT_amendment01.md) and changes no primary result.
 
 | model | macro-F1 | balanced accuracy | Δ macro-F1 vs control (paired) | folds better than control |
 |---|---|---|---|---|
@@ -100,9 +114,12 @@ UHCSDB, **not** for quality-control or safety decisions. See the
 
 ## Live demo
 
-A web demo and a protected API run on Azure Container Apps during promotion windows only. They
-scale to zero, so the first request after a pause waits 10–40 s while the app starts; the page
-says so. The link is added here while the demo is up.
+**Status: offline.** <!-- During a promotion window: "Status: online until <date>: <link>". -->
+
+A web demo and a protected API are deployed on Azure Container Apps only during promotion
+windows; outside them nothing is deployed. While deployed, they scale to zero, so the first
+request after a pause waits 10–40 s while the app starts, and the page says so. The status line
+above gives the link during a window.
 
 <table>
   <tr>
@@ -193,11 +210,21 @@ infra/          Azure Bicep          web/  demo page          tests/  pytest sui
 ## Data and attribution
 
 Development uses the **Ultrahigh Carbon Steel Micrographs** dataset (UHCSDB, NIST handle
-[11256/940](http://hdl.handle.net/11256/940)), licensed under
+11256/940), licensed under
 [Creative Commons Attribution 3.0 United States (CC BY 3.0 US)](http://creativecommons.org/licenses/by/3.0/us/).
+The original NIST record is no longer online: the files come from an archived copy (Internet
+Archive snapshots of the original NIST files), checked by size and pinned SHA-256
+([provenance and integrity](docs/DATA.md#provenance-why-the-internet-archive)).
+
+Of its 961 micrographs and 7 classes, 759 images (43 samples) and 5 classes are used: the 158
+images without a `sample_id` cannot be grouped without risking leakage, and `martensite` (2
+samples) and `pearlite+widmanstatten` (8 images with a known sample) are too small for grouped
+cross-validation. The impact on each class, including the weakest kept class
+`pearlite+spheroidite` (38 images, 6 samples), is in
+[docs/DATA.md](docs/DATA.md#from-raw-data-to-the-manifest).
+
 The data is **not** redistributed in this repository; `scripts/download_data.py` fetches it and
 the data pipeline is listed in [docs/DATA.md](docs/DATA.md#reproduce).
-See [docs/DATA.md](docs/DATA.md) for provenance and integrity details.
 
 If you use this data, cite:
 
