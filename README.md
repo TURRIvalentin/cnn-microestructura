@@ -1,5 +1,12 @@
 # dferrite
 
+> **Resumen.** Clasificación de microestructuras de acero en micrografías SEM con transfer
+> learning (UHCSDB: 759 imágenes de 43 muestras, cinco clases). El resultado principal es
+> metodológico: separando las micrografías por imagen, el macro-F1 ronda 0,90; manteniendo
+> juntas las imágenes de cada muestra física, la estimación honesta de los mismos modelos es
+> de alrededor de 0,75, y el mejor modelo supera en todos los folds a un clasificador que solo
+> ve la magnificación.
+
 Classifying steel microstructures in SEM micrographs with transfer learning, evaluated so
 that the numbers mean something. Developed on the public Ultrahigh Carbon Steel micrograph
 database (UHCSDB, 759 images from 43 samples, five classes); the pipeline is
@@ -95,7 +102,22 @@ UHCSDB, **not** for quality-control or safety decisions. See the
 
 A web demo and a protected API run on Azure Container Apps during promotion windows only. They
 scale to zero, so the first request after a pause waits 10–40 s while the app starts; the page
-says so. The link is added here while the demo is up. Design and costs:
+says so. The link is added here while the demo is up.
+
+<table>
+  <tr>
+    <th>While the service wakes up</th>
+    <th>After classifying a micrograph</th>
+  </tr>
+  <tr>
+    <td valign="top"><img src="docs/figures/demo/demo_cold_start.png" alt="Demo page showing the cold-start message while the service wakes up" width="420"></td>
+    <td valign="top"><img src="docs/figures/demo/demo_result.png" alt="Demo page with a UHCSDB micrograph classified as pearlite+spheroidite and the class probabilities" width="420"></td>
+  </tr>
+</table>
+
+The micrograph is UHCSDB `micrograph12` (CC BY 3.0 US, DeCost et al. 2017), chosen by a fixed
+rule among images never used for training. A single example, **not a performance estimate**:
+[how it was chosen and captured](docs/figures/demo/README.md). Design and costs:
 [ADR 0001](docs/adr/0001-azure-deployment-architecture.md),
 [ADR 0002](docs/adr/0002-public-access-and-cost-ceiling.md),
 [deployment guide](docs/DEPLOY.md).
