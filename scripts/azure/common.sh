@@ -32,8 +32,8 @@ ROLE_ACR_PULL="7f951dda-4ed3-4680-a7ca-43fe172d538d"
 ROLE_ACR_PUSH="8311e382-0749-4cb8-b61a-304f252e45ec"
 ROLE_BLOB_READER="2a2b9908-6ea1-4ae2-8e65-a410df84e7d1"
 ROLE_BLOB_CONTRIBUTOR="ba92f5b4-2d11-453d-a403-e96b0029c9fe"
-ROLE_KV_SECRETS_USER="4633458b-17de-408a-b874-0445c86b69e6"
-ROLE_KV_SECRETS_OFFICER="b86a8fe4-44ce-4948-aee5-eccb2c155cd7"
+ROLE_KV_SECRETS_USER="4633458b-17de-408a-b874-0445c86b69e6"        # gitleaks:allow (public role id)
+ROLE_KV_SECRETS_OFFICER="b86a8fe4-44ce-4948-aee5-eccb2c155cd7"     # gitleaks:allow (public role id)
 
 log() { printf '\n==> %s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }

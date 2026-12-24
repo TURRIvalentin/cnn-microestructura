@@ -1,0 +1,8 @@
+# gitleaks false positives (reviewed 2026-12-24, gitleaks 8.30.1, full history).
+# Each value is the public id of an Azure built-in role definition, documented by Microsoft
+# and identical in every tenant, not a credential:
+#   4633458b-17de-408a-b874-0445c86b69e6  Key Vault Secrets User
+#   b86a8fe4-44ce-4948-aee5-eccb2c155cd7  Key Vault Secrets Officer
+7f010822fb1ff3a2ff3530e8f8512e5e822041f0:infra/modules/keyvault.bicep:generic-api-key:10
+053da43b6354fcafafe2c69f67773c77c3b6bcc4:scripts/azure/common.sh:generic-api-key:25
+053da43b6354fcafafe2c69f67773c77c3b6bcc4:scripts/azure/common.sh:generic-api-key:26

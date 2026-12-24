@@ -10,7 +10,7 @@ param appPrincipalId string
 param appIdentityId string
 param tags object
 
-var secretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
+var secretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6' // gitleaks:allow (public built-in role id)
 
 resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
   name: name
