@@ -129,8 +129,9 @@ the previous one; if a step fails, stop and see "If something fails" below.
 13. By hand: open the demo URL, wait out the cold-start message, classify one real micrograph;
     `curl -s https://<fqdn>/health`; one programmatic call:
     `curl -s -X POST "https://<fqdn>/predict" -H "X-API-Key: <key>" -H "Content-Type: image/png" --data-binary @<micrograph>.png`.
-14. Take the README screenshots (Phase 6): the page while it wakes up, and a result.
-15. Commit the README with the demo URL and screenshots and push (a push does not redeploy).
+14. Compare the deployed page with the README screenshots (`docs/figures/demo/`, taken
+    locally with `scripts/demo_capture/capture.sh`). Retake them only if the page changed.
+15. Commit the README with the demo URL and push (a push does not redeploy).
 16. Publish: run the pre-publication check of Phase 6, make the repository public, post.
 
 **If something fails:** stage `full` rolls the app back by itself when there is a previous

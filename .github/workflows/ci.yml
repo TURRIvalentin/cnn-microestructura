@@ -134,8 +134,10 @@ jobs:
           az bicep build --file infra/main.bicep --stdout > /dev/null
           az bicep lint --file infra/main.bicep
 
-      - name: Shellcheck the owner-run Azure scripts
-        run: shellcheck -x -P scripts/azure scripts/azure/*.sh
+      - name: Shellcheck the owner-run scripts (Azure, demo capture)
+        run: |
+          shellcheck -x -P scripts/azure scripts/azure/*.sh
+          shellcheck scripts/demo_capture/capture.sh
 
       - name: Demo page scripts parse
         run: |
