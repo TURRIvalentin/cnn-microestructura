@@ -24,9 +24,7 @@ printf '\nResources that will be DELETED in %s:\n' "$RG_APP"
 az resource list -g "$RG_APP" --query "[].{name:name, type:type}" -o table
 $ALL && printf '\nand resource group %s (deployment identity).\n' "$RG_CICD"
 
-printf '\nType the resource group name (%s) to confirm: ' "$RG_APP"
-read -r typed
-[ "$typed" = "$RG_APP" ] || die "cancelled"
+confirm_typed "the resource group name" "$RG_APP"
 
 log "Deleting $RG_APP (this takes several minutes)"
 az group delete -n "$RG_APP" --yes -o none

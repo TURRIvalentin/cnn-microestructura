@@ -6,7 +6,10 @@ reasons are in [ADR 0001](adr/0001-azure-deployment-architecture.md) (architectu
 
 > Nothing here runs automatically. Every Azure change is started by the owner: the scripts
 > in `scripts/azure/` ask for confirmation, and the `Deploy` workflow only previews
-> (`what-if`) unless it is explicitly told to deploy a given commit.
+> (`what-if`) unless it is explicitly told to deploy a given commit. The scripts read the
+> answer from the terminal (`/dev/tty`), never from stdin: run them yourself in an
+> interactive terminal; `yes | bash scripts/azure/...` or a run without a terminal stops
+> before changing anything.
 
 ## What gets created
 

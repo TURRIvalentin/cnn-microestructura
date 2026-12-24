@@ -60,12 +60,37 @@ require_login() {
   printf 'Subscription: %s (%s)\n' "$(az account show --query name -o tsv)" "$SUBSCRIPTION_ID"
 }
 
-# confirm "<summary>": the user must type 'yes'.
+# Answers to confirmations are read from the controlling terminal (/dev/tty), never from
+# stdin: a pipe ('yes | bash bootstrap.sh'), a here-string or a redirected file cannot answer
+# them, and a run without a terminal (CI, a background job, a tool with no TTY) stops here,
+# before anything is changed. The question is written to the terminal as well, so it is
+# shown even when stdout is redirected. Every script that changes something must ask
+# through confirm or confirm_typed, before its first change (tests/test_azure_scripts.py).
+
+# ask_terminal <variable> "<prompt>": shows the prompt on the terminal and stores the line
+# typed there in <variable>.
+ask_terminal() {
+  local __line
+  { printf '%s' "$2" >/dev/tty; } 2>/dev/null \
+    || die "no terminal to confirm on: run this script yourself in an interactive terminal (answers are never read from stdin)"
+  IFS= read -r __line </dev/tty || __line=""
+  printf -v "$1" '%s' "$__line"
+}
+
+# confirm "<summary>": the user must type 'yes' on the terminal.
 confirm() {
-  printf '\n%s\n\nType "yes" to continue: ' "$1"
-  local answer
-  read -r answer
+  local prompt answer
+  printf -v prompt '\n%s\n\nType "yes" to continue: ' "$1"
+  ask_terminal answer "$prompt"
   [ "$answer" = "yes" ] || die "cancelled"
+}
+
+# confirm_typed "<what>" "<expected>": the user must type <expected> on the terminal.
+confirm_typed() {
+  local prompt answer
+  printf -v prompt '\nType %s (%s) to confirm: ' "$1" "$2"
+  ask_terminal answer "$prompt"
+  [ "$answer" = "$2" ] || die "cancelled"
 }
 
 # Deployment output from the last 'main' deployment of the app resource group.
