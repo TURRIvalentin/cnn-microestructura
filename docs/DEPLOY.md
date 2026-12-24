@@ -94,6 +94,10 @@ the previous one; if a step fails, stop and see "If something fails" below.
    deployed. CI is green for it: `gh run list --workflow CI --limit 1`.
 2. If more than a week has passed since the last price check, repeat checklist step 3
    (pricing calculator, "Environment Management Hour").
+   **Accepted advisories:** read the `--ignore-vuln` entries in `.github/workflows/ci.yml`
+   (today GHSA-rr9w-vmjp-9cg9, Pillow `ImageMath`, review by 2027-01-07). If a fixed release
+   exists, update `requirements/api.lock.txt`, drop the entry and let CI pass before
+   deploying: the image ships what that lock pins.
 3. `az login`, `az account show` (the subscription to bill), `gh auth status`.
 4. `source .venv/Scripts/activate && python scripts/model_lock.py --check`.
 5. `bash scripts/azure/bootstrap.sh` — idempotent; expect "keep federated credential
