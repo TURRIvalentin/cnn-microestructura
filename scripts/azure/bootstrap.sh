@@ -2,7 +2,9 @@
 # One-time (and idempotent) bootstrap, run by the OWNER with their own 'az login':
 #   1. registers the resource providers the deployment uses;
 #   2. creates rg-dferrite-cicd with the deployment identity and its GitHub OIDC federated
-#      credential (subject: repo:<owner>/<repo>:ref:refs/heads/main);
+#      credential; the subject is read from the GitHub API (see github_subject_prefix),
+#      e.g. repo:<owner>@<owner id>/<repo>@<repo id>:ref:refs/heads/main, and an existing
+#      credential with a different subject is updated;
 #   3. creates rg-dferrite and grants the deployment identity, on that group only:
 #      Contributor, and Role Based Access Control Administrator restricted by a condition to
 #      AcrPull, AcrPush, Storage Blob Data Reader/Contributor and Key Vault Secrets User;
@@ -10,11 +12,49 @@
 #      AZURE_SUBSCRIPTION_ID; variable AZURE_DEPLOY_PRINCIPAL_ID).
 # It creates no billable resources (identities and resource groups are free).
 #
-# Usage: bash scripts/azure/bootstrap.sh
+# Usage: bash scripts/azure/bootstrap.sh   (needs 'az login' and 'gh auth login')
 
 # shellcheck source=common.sh
 source "$(dirname "$0")/common.sh"
 require_login
+require_tools gh
+
+# Prefix of the 'sub' claim GitHub puts in this repository's OIDC tokens. With immutable
+# subjects (the setting this repository has) it carries the numeric ids of the owner and the
+# repository: repo:<owner>@<owner id>/<repo>@<repo id>. The ids are read from the GitHub API,
+# never hard-coded, and checked against the prefix GitHub reports, if it reports one.
+# Custom claim templates (use_default=false) change the whole format and are not supported.
+github_subject_prefix() {
+  local settings use_default immutable reported built
+  settings="$(gh api "repos/$REPO/actions/oidc/customization/sub" \
+    --jq '[.use_default, (.use_immutable_subject // false), (.sub_claim_prefix // "")] | @tsv')" \
+    || die "could not read the OIDC subject settings of $REPO (run 'gh auth login')"
+  IFS=$'\t' read -r use_default immutable reported <<<"$settings"
+  [ "$use_default" = "true" ] \
+    || die "$REPO uses a custom OIDC subject template; the bootstrap only supports the default one"
+  if [ "$immutable" = "true" ]; then
+    built="$(gh api "repos/$REPO" --jq '"repo:\(.owner.login)@\(.owner.id)/\(.name)@\(.id)"')" \
+      || die "could not read the ids of $REPO from the GitHub API"
+  else
+    built="repo:$(gh api "repos/$REPO" --jq .full_name)" \
+      || die "could not read $REPO from the GitHub API"
+  fi
+  if [ -n "$reported" ] && [ "$reported" != "$built" ]; then
+    die "GitHub reports subject prefix '$reported' but the ids give '$built'"
+  fi
+  printf '%s\n' "$built"
+}
+
+SUBJECT="$(github_subject_prefix):ref:refs/heads/${BRANCH}"
+CURRENT_SUBJECT="$(az identity federated-credential show -g "$RG_CICD" \
+  --identity-name "$DEPLOY_IDENTITY" -n github-main --query subject -o tsv 2>/dev/null || true)"
+if [ -z "$CURRENT_SUBJECT" ]; then
+  CREDENTIAL_ACTION="add federated credential github-main"
+elif [ "$CURRENT_SUBJECT" != "$SUBJECT" ]; then
+  CREDENTIAL_ACTION="UPDATE federated credential github-main (current subject: $CURRENT_SUBJECT)"
+else
+  CREDENTIAL_ACTION="keep federated credential github-main (subject already correct)"
+fi
 
 PROVIDERS=(Microsoft.App Microsoft.ContainerRegistry Microsoft.KeyVault Microsoft.Storage
   Microsoft.OperationalInsights Microsoft.Insights Microsoft.ManagedIdentity Microsoft.Consumption)
@@ -22,7 +62,8 @@ PROVIDERS=(Microsoft.App Microsoft.ContainerRegistry Microsoft.KeyVault Microsof
 confirm "This will, in subscription $SUBSCRIPTION_ID:
   - register providers: ${PROVIDERS[*]}
   - create resource group $RG_CICD ($LOCATION) with identity $DEPLOY_IDENTITY
-  - add a federated credential for GitHub repo $REPO, branch $BRANCH
+  - $CREDENTIAL_ACTION
+    subject: $SUBJECT
   - create resource group $RG_APP ($LOCATION)
   - grant $DEPLOY_IDENTITY Contributor and conditional RBAC Administrator on $RG_APP only"
 
@@ -40,11 +81,13 @@ az identity create -g "$RG_CICD" -n "$DEPLOY_IDENTITY" -l "$LOCATION" -o none
 CLIENT_ID="$(az identity show -g "$RG_CICD" -n "$DEPLOY_IDENTITY" --query clientId -o tsv)"
 PRINCIPAL_ID="$(az identity show -g "$RG_CICD" -n "$DEPLOY_IDENTITY" --query principalId -o tsv)"
 
-log "Federated credential (GitHub OIDC, branch $BRANCH)"
-SUBJECT="repo:${REPO}:ref:refs/heads/${BRANCH}"
-if ! az identity federated-credential show -g "$RG_CICD" --identity-name "$DEPLOY_IDENTITY" \
-    -n github-main >/dev/null 2>&1; then
+log "Federated credential (GitHub OIDC): $SUBJECT"
+if [ -z "$CURRENT_SUBJECT" ]; then
   az identity federated-credential create -g "$RG_CICD" --identity-name "$DEPLOY_IDENTITY" \
+    -n github-main --issuer "https://token.actions.githubusercontent.com" \
+    --subject "$SUBJECT" --audiences "api://AzureADTokenExchange" -o none
+elif [ "$CURRENT_SUBJECT" != "$SUBJECT" ]; then
+  az identity federated-credential update -g "$RG_CICD" --identity-name "$DEPLOY_IDENTITY" \
     -n github-main --issuer "https://token.actions.githubusercontent.com" \
     --subject "$SUBJECT" --audiences "api://AzureADTokenExchange" -o none
 fi
@@ -78,6 +121,8 @@ cat <<EOF
   secret   AZURE_TENANT_ID          = $TENANT_ID
   secret   AZURE_SUBSCRIPTION_ID    = $SUBSCRIPTION_ID
   variable AZURE_DEPLOY_PRINCIPAL_ID = $PRINCIPAL_ID
+
+  federated credential subject       = $SUBJECT
 
   and, entered by you (never committed): secrets BUDGET_AMOUNT and ALERT_EMAIL.
 

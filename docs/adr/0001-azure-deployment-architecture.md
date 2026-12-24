@@ -55,8 +55,8 @@ The trade-off is owning about 80 lines of client code, covered by tests against 
 ### GitHub → Azure (OIDC)
 
 - A second user-assigned identity, `id-dferrite-deploy`, with a federated credential for
-  `repo:TURRIvalentin/cnn-microestructura:ref:refs/heads/main`. No Azure secret is stored in
-  GitHub.
+  `repo:TURRIvalentin/cnn-microestructura:ref:refs/heads/main` (subject format replaced by
+  amendment 2). No Azure secret is stored in GitHub.
 - **Required reviewers are not available** for environments in private repositories outside
   GitHub Enterprise ("If you are on a GitHub Free, GitHub Pro, or GitHub Team plan, required
   reviewers are only available for public repositories", GitHub Docs, checked 2026-12-20).
@@ -122,3 +122,20 @@ The trade-off is owning about 80 lines of client code, covered by tests against 
 - **Ingress settings:** single active revision; liveness on the TCP port, readiness on
   `/health` (a replica without a verified model never receives traffic); HTTP scale rule at
   10 concurrent requests; 0.5 vCPU / 1 GiB; `ONNX_THREADS=1`.
+
+## Amendment 2 (2026-12-24): the OIDC subject carries numeric ids
+
+- **Subject.** The repository uses GitHub's immutable OIDC subjects
+  (`use_immutable_subject: true` in `repos/{owner}/{repo}/actions/oidc/customization/sub`),
+  so the `sub` claim is `repo:<owner>@<owner id>/<repo>@<repo id>:ref:refs/heads/main`,
+  today `repo:TURRIvalentin@208203860/cnn-microestructura@1504444909:ref:refs/heads/main`.
+  The first deploy run (2026-12-20) failed with `AADSTS700213` against a credential with the
+  subject above; this replaces it.
+- **Ids from the API, not hard-coded.** `bootstrap.sh` reads the owner and repository ids
+  with `gh api`, checks them against the `sub_claim_prefix` GitHub reports, and updates an
+  existing credential whose subject differs. A custom claim template (`use_default: false`)
+  is refused instead of guessed.
+- *Why:* ids do not change when the owner or the repository is renamed, so a renamed or
+  re-created repository with the same name cannot inherit the trust; reading them from the
+  API keeps the script correct if the repository is re-created (new id) or the setting
+  changes. The cost is one more prerequisite: `gh`, signed in.

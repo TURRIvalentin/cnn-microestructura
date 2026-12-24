@@ -12,7 +12,7 @@ reasons are in [ADR 0001](adr/0001-azure-deployment-architecture.md) (architectu
 
 | resource group | contents | billed |
 |---|---|---|
-| `rg-dferrite-cicd` | deployment identity `id-dferrite-deploy` + GitHub OIDC federated credential | free |
+| `rg-dferrite-cicd` | deployment identity `id-dferrite-deploy` + GitHub OIDC federated credential (subject `repo:<owner>@<owner id>/<repo>@<repo id>:ref:refs/heads/main`, read from the GitHub API) | free |
 | `rg-dferrite` | app identity, Container Registry Basic, storage (`models` container + demo static site), Key Vault, Log Analytics + Application Insights, action group, request alert, budget, Container Apps environment and app | see ADR 0002 |
 
 ## Prerequisites (owner's machine)
@@ -27,7 +27,12 @@ reasons are in [ADR 0001](adr/0001-azure-deployment-architecture.md) (architectu
 - Python 3.11 with the project's virtual environment **active** (`source .venv/Scripts/activate`
   in Git Bash) for `upload_model.sh`, which runs `scripts/model_lock.py`; and the exported
   model in `data/models/resnet18_logreg_v1/` (`python scripts/model_lock.py --check` must pass).
-- Optionally the GitHub CLI (`gh`) to set secrets from the terminal.
+- **The GitHub CLI (`gh`), signed in (`gh auth login`).** The bootstrap reads the subject
+  GitHub puts in this repository's OIDC tokens from the GitHub API: the repository uses
+  immutable subjects, which carry the numeric ids of the owner and the repository
+  (`repo:TURRIvalentin@208203860/cnn-microestructura@1504444909:ref:refs/heads/main`), and
+  those ids are taken from `gh api` rather than written in the script. `gh` also sets the
+  secrets from the terminal.
 - **Before the first deploy:** check the prices in the Azure pricing calculator, in
   particular the "Environment Management Hour" open item of ADR 0002.
 - Optional, offline: `az bicep build --file infra/main.bicep` and
@@ -48,14 +53,23 @@ Each step needs the previous one. Nothing is billed until step 7.
    Log Analytics (under the 5 GB free tier), Key Vault (operations only). **Check whether an
    "Environment Management Hour" charge appears for a Consumption-only environment** (ADR 0002,
    open item): if it does, stop here and decide on the alternatives in ADR 0002 before going on.
-4. [ ] **Bootstrap:** `bash scripts/azure/bootstrap.sh`; read the summary it shows, type `yes`.
-   Copy the four values it prints (they are identifiers, not passwords).
+4. [ ] **Bootstrap:** `bash scripts/azure/bootstrap.sh`; read the summary it shows (it
+   includes the federated credential subject and whether it will be added, updated or kept),
+   type `yes`. Copy the four values it prints (they are identifiers, not passwords).
 5. [ ] **GitHub secrets and variable:** set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
    `AZURE_SUBSCRIPTION_ID` (secrets) and `AZURE_DEPLOY_PRINCIPAL_ID` (variable) from step 4,
    plus `BUDGET_AMOUNT` and `ALERT_EMAIL` (secrets, entered by you). See the table below.
 6. [ ] **What-if:** Actions → Deploy → Run workflow with `action=what-if`, `stage=infra`
-   (`confirm` empty). Read the run summary: it lists every resource it would create.
-   **Stop and review it before any deploy.**
+   (`confirm` empty). Read the run summary: it lists the resources it would create.
+   **Stop and review it before any deploy.** Expected for `stage=infra`: 12 to create (app
+   identity, registry, two storage accounts with the blob service and the `models`
+   container, Key Vault, Log Analytics, Application Insights, action group, budget, and the
+   deployment identity's Storage Blob Data Contributor role on the web account) and
+   **3 unsupported**: the app identity's AcrPull, Storage Blob Data Reader and Key Vault
+   Secrets User roles. What-if cannot name them because their ids depend on the principal id
+   of an identity created in the same deployment; they are in the template and are created.
+   The budget amount appears as `***` (it is a secret, and GitHub masks every occurrence of
+   its value in the log, including unrelated numbers that contain it).
 7. [ ] Only after that review: `action=deploy`, `stage=infra`, `confirm=<short sha>`, then the
    rest of "Bringing the demo up".
 
@@ -63,7 +77,7 @@ Each step needs the previous one. Nothing is billed until step 7.
 
 | script | creates or changes | deletes | billed |
 |---|---|---|---|
-| `bootstrap.sh` | registers 8 resource providers on the subscription; resource group `rg-dferrite-cicd` with identity `id-dferrite-deploy` and its federated credential `github-main` (GitHub, branch `main`); empty resource group `rg-dferrite`; on `rg-dferrite` only, Contributor and a conditional RBAC Administrator role for that identity. Idempotent: what exists is left as is | nothing | free |
+| `bootstrap.sh` | registers 8 resource providers on the subscription; resource group `rg-dferrite-cicd` with identity `id-dferrite-deploy` and its federated credential `github-main` (GitHub, branch `main`, subject built from the ids `gh api` returns); empty resource group `rg-dferrite`; on `rg-dferrite` only, Contributor and a conditional RBAC Administrator role for that identity. Idempotent: what exists is left as is, except a federated credential whose subject differs, which is updated | nothing | free |
 | `set_api_key.sh` | a new version of secret `api-keys` in the Key Vault (with `--rotate`, the new key plus the previous first key); if missing, the role Key Vault Secrets Officer for you on that vault | nothing (older secret versions stay in the vault's history until teardown) | Key Vault operations, cents |
 | `upload_model.sh` | blobs `models/<version>/model.onnx`, `head.npz`, `model.json` (overwritten if present); if missing, the role Storage Blob Data Contributor for you on the models account | nothing | ≈ 46 MB of storage |
 | `kill_switch.sh` | disables the public ingress of `ca-dferrite-api` | nothing | stops request charges; the rest keeps billing |
@@ -167,6 +181,11 @@ workflow replaces it with the deployed API URL.
 
 ## Troubleshooting
 
+- **`azure/login` fails with `AADSTS700213: No matching federated identity record found`:**
+  the federated credential's subject differs from the token's (the log prints the token's
+  `subject claim`). Rerun `bash scripts/azure/bootstrap.sh`: it reads the current subject
+  from the GitHub API and updates the credential. Changing the repository's OIDC subject
+  settings, renaming or transferring it changes the subject too.
 - **Role assignment or "forbidden" errors right after the bootstrap or the infra stage:**
   Entra ID and RBAC changes can take a few minutes to apply; wait and rerun.
 - **`/health` stays 503 after a deploy:** the model is missing or does not match the lock.
