@@ -2,9 +2,11 @@
 # One-time (and idempotent) bootstrap, run by the OWNER with their own 'az login':
 #   1. registers the resource providers the deployment uses;
 #   2. creates rg-dferrite-cicd with the deployment identity and its GitHub OIDC federated
-#      credential; the subject is read from the GitHub API (see github_subject_prefix),
-#      e.g. repo:<owner>@<owner id>/<repo>@<repo id>:ref:refs/heads/main, and an existing
-#      credential with a different subject is updated;
+#      credential for the GitHub environment azure-deploy (ADR 0001, amendment 4); the
+#      subject is read from the GitHub API (see github_subject_prefix), e.g.
+#      repo:<owner>@<owner id>/<repo>@<repo id>:environment:azure-deploy, and an existing
+#      credential with a different subject is updated. A leftover branch credential
+#      (github-main) is reported, not deleted;
 #   3. creates rg-dferrite and grants the deployment identity, on that group only:
 #      Contributor, and Role Based Access Control Administrator restricted by a condition to
 #      AcrPull, AcrPush, Storage Blob Data Reader/Contributor and Key Vault Secrets User;
@@ -45,16 +47,20 @@ github_subject_prefix() {
   printf '%s\n' "$built"
 }
 
-SUBJECT="$(github_subject_prefix):ref:refs/heads/${BRANCH}"
+# Only jobs in the GitHub environment (required reviewer, branch main only) get a token.
+CREDENTIAL="github-${DEPLOY_ENVIRONMENT}"
+SUBJECT="$(github_subject_prefix):environment:${DEPLOY_ENVIRONMENT}"
 CURRENT_SUBJECT="$(az identity federated-credential show -g "$RG_CICD" \
-  --identity-name "$DEPLOY_IDENTITY" -n github-main --query subject -o tsv 2>/dev/null || true)"
+  --identity-name "$DEPLOY_IDENTITY" -n "$CREDENTIAL" --query subject -o tsv 2>/dev/null || true)"
 if [ -z "$CURRENT_SUBJECT" ]; then
-  CREDENTIAL_ACTION="add federated credential github-main"
+  CREDENTIAL_ACTION="add federated credential $CREDENTIAL"
 elif [ "$CURRENT_SUBJECT" != "$SUBJECT" ]; then
-  CREDENTIAL_ACTION="UPDATE federated credential github-main (current subject: $CURRENT_SUBJECT)"
+  CREDENTIAL_ACTION="UPDATE federated credential $CREDENTIAL (current subject: $CURRENT_SUBJECT)"
 else
-  CREDENTIAL_ACTION="keep federated credential github-main (subject already correct)"
+  CREDENTIAL_ACTION="keep federated credential $CREDENTIAL (subject already correct)"
 fi
+LEGACY_SUBJECT="$(az identity federated-credential show -g "$RG_CICD" \
+  --identity-name "$DEPLOY_IDENTITY" -n github-main --query subject -o tsv 2>/dev/null || true)"
 
 PROVIDERS=(Microsoft.App Microsoft.ContainerRegistry Microsoft.KeyVault Microsoft.Storage
   Microsoft.OperationalInsights Microsoft.Insights Microsoft.ManagedIdentity Microsoft.Consumption)
@@ -84,12 +90,20 @@ PRINCIPAL_ID="$(az identity show -g "$RG_CICD" -n "$DEPLOY_IDENTITY" --query pri
 log "Federated credential (GitHub OIDC): $SUBJECT"
 if [ -z "$CURRENT_SUBJECT" ]; then
   az identity federated-credential create -g "$RG_CICD" --identity-name "$DEPLOY_IDENTITY" \
-    -n github-main --issuer "https://token.actions.githubusercontent.com" \
+    -n "$CREDENTIAL" --issuer "https://token.actions.githubusercontent.com" \
     --subject "$SUBJECT" --audiences "api://AzureADTokenExchange" -o none
 elif [ "$CURRENT_SUBJECT" != "$SUBJECT" ]; then
   az identity federated-credential update -g "$RG_CICD" --identity-name "$DEPLOY_IDENTITY" \
-    -n github-main --issuer "https://token.actions.githubusercontent.com" \
+    -n "$CREDENTIAL" --issuer "https://token.actions.githubusercontent.com" \
     --subject "$SUBJECT" --audiences "api://AzureADTokenExchange" -o none
+fi
+if [ -n "$LEGACY_SUBJECT" ]; then
+  printf '\nwarning: the branch credential github-main (%s) still exists. Once a Deploy run in\n' \
+    "$LEGACY_SUBJECT"
+  printf 'environment %s has signed in, delete it (docs/deploy/PUBLIC_REPO.md, step 8):\n' \
+    "$DEPLOY_ENVIRONMENT"
+  printf '  az identity federated-credential delete -g %s --identity-name %s -n github-main --yes\n' \
+    "$RG_CICD" "$DEPLOY_IDENTITY"
 fi
 
 log "Role assignments on $RG_APP"

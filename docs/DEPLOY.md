@@ -15,7 +15,7 @@ reasons are in [ADR 0001](adr/0001-azure-deployment-architecture.md) (architectu
 
 | resource group | contents | billed |
 |---|---|---|
-| `rg-dferrite-cicd` | deployment identity `id-dferrite-deploy` + GitHub OIDC federated credential (subject `repo:<owner>@<owner id>/<repo>@<repo id>:ref:refs/heads/main`, read from the GitHub API) | free |
+| `rg-dferrite-cicd` | deployment identity `id-dferrite-deploy` + GitHub OIDC federated credential `github-azure-deploy` (subject `repo:<owner>@<owner id>/<repo>@<repo id>:environment:azure-deploy`, read from the GitHub API) | free |
 | `rg-dferrite` | app identity, Container Registry Basic, storage (`models` container + demo static site), Key Vault, Log Analytics + Application Insights, action group, request alert, budget, Container Apps environment and app | see ADR 0002 |
 
 ## Prerequisites (owner's machine)
@@ -33,9 +33,13 @@ reasons are in [ADR 0001](adr/0001-azure-deployment-architecture.md) (architectu
 - **The GitHub CLI (`gh`), signed in (`gh auth login`).** The bootstrap reads the subject
   GitHub puts in this repository's OIDC tokens from the GitHub API: the repository uses
   immutable subjects, which carry the numeric ids of the owner and the repository
-  (`repo:TURRIvalentin@208203860/cnn-microestructura@1504444909:ref:refs/heads/main`), and
-  those ids are taken from `gh api` rather than written in the script. `gh` also sets the
+  (`repo:TURRIvalentin@208203860/cnn-microestructura@1504444909:environment:azure-deploy`),
+  and those ids are taken from `gh api` rather than written in the script. `gh` also sets the
   secrets from the terminal.
+- **The GitHub environment `azure-deploy`**, with the owner as required reviewer and only
+  `main` allowed (created once, [PUBLIC_REPO.md](deploy/PUBLIC_REPO.md) step 4). Every Deploy
+  run waits for the owner's approval: open the run and choose **Review deployments →
+  azure-deploy → Approve**. Azure trusts only tokens issued to jobs in that environment.
 - **Before the first deploy:** check the prices in the Azure pricing calculator, in
   particular the "Environment Management Hour" open item of ADR 0002.
 - Optional, offline: `az bicep build --file infra/main.bicep` and
@@ -104,12 +108,15 @@ the previous one; if a step fails, stop and see "If something fails" below.
 3. `az login`, `az account show` (the subscription to bill), `gh auth status`.
 4. `source .venv/Scripts/activate && python scripts/model_lock.py --check`.
 5. `bash scripts/azure/bootstrap.sh` — idempotent; expect "keep federated credential
-   github-main (subject already correct)". Type `yes`.
+   github-azure-deploy (subject already correct)" and no warning about `github-main`. Type
+   `yes`.
 
 **Infrastructure (billing starts at step 7):**
 
 6. `gh workflow run deploy.yml -f action=what-if -f stage=infra`, then, after a few seconds
-   (so the new run is listed), `gh run watch "$(gh run list --workflow deploy.yml --limit 1 --json databaseId --jq '.[0].databaseId')"`.
+   (so the new run is listed), approve it (**Review deployments → azure-deploy → Approve** on
+   the run page; every Deploy run below needs this) and
+   `gh run watch "$(gh run list --workflow deploy.yml --limit 1 --json databaseId --jq '.[0].databaseId')"`.
    Read the summary against checklist step 6 (15 to create, the four role assignments, the
    budget amount).
 7. `SHA="$(git rev-parse HEAD | cut -c1-7)"` and
@@ -166,7 +173,7 @@ The calculator check reduces the risk; the bill is the proof. Cost data arrives 
 
 | script | creates or changes | deletes | billed |
 |---|---|---|---|
-| `bootstrap.sh` | registers 8 resource providers on the subscription; resource group `rg-dferrite-cicd` with identity `id-dferrite-deploy` and its federated credential `github-main` (GitHub, branch `main`, subject built from the ids `gh api` returns); empty resource group `rg-dferrite`; on `rg-dferrite` only, Contributor and a conditional RBAC Administrator role for that identity. Idempotent: what exists is left as is, except a federated credential whose subject differs, which is updated | nothing | free |
+| `bootstrap.sh` | registers 8 resource providers on the subscription; resource group `rg-dferrite-cicd` with identity `id-dferrite-deploy` and its federated credential `github-azure-deploy` (GitHub environment `azure-deploy`, subject built from the ids `gh api` returns; a leftover `github-main` is reported with its delete command, never deleted); empty resource group `rg-dferrite`; on `rg-dferrite` only, Contributor and a conditional RBAC Administrator role for that identity. Idempotent: what exists is left as is, except a federated credential whose subject differs, which is updated | nothing | free |
 | `set_api_key.sh` | a new version of secret `api-keys` in the Key Vault (with `--rotate`, the new key plus the previous first key); if missing, the role Key Vault Secrets Officer for you on that vault | nothing (older secret versions stay in the vault's history until teardown) | Key Vault operations, cents |
 | `upload_model.sh` | blobs `models/<version>/model.onnx`, `head.npz`, `model.json` (overwritten if present); if missing, the role Storage Blob Data Contributor for you on the models account | nothing | ≈ 46 MB of storage |
 | `kill_switch.sh` | disables the public ingress of `ca-dferrite-api` | nothing | stops request charges; the rest keeps billing |
@@ -210,8 +217,8 @@ variable again. Every script that changes something shows what it will do and wa
 
 The `Deploy` workflow (Actions → Deploy → Run workflow) has three inputs: `action`
 (`what-if` or `deploy`), `stage` (`infra` or `full`) and `confirm` (for `deploy`, the
-7-character SHA of the commit shown in the run form). It only runs from `main` and only for
-the repository owner.
+7-character SHA of the commit shown in the run form). It only runs from `main`, only for
+the repository owner, and only after the owner approves it in the `azure-deploy` environment.
 
 1. **Infrastructure:** run `what-if` with `stage=infra` and read the summary. If it is as
    expected, run `deploy` with `stage=infra` and `confirm=<short sha>`.

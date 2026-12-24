@@ -21,7 +21,8 @@ RG_APP="${RG_APP:-rg-dferrite}"            # everything the app needs; deleted b
 RG_CICD="${RG_CICD:-rg-dferrite-cicd}"     # deployment identity only; survives teardown
 DEPLOY_IDENTITY="${DEPLOY_IDENTITY:-id-dferrite-deploy}"
 REPO="${REPO:-TURRIvalentin/cnn-microestructura}"
-BRANCH="${BRANCH:-main}"
+BRANCH="${BRANCH:-main}"                   # the only branch the environment accepts
+DEPLOY_ENVIRONMENT="${DEPLOY_ENVIRONMENT:-azure-deploy}"  # GitHub environment trusted by Azure
 APP_NAME="${APP_NAME:-ca-dferrite-api}"
 DEPLOYMENT_NAME="${DEPLOYMENT_NAME:-main}"
 

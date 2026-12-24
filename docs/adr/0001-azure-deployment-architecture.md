@@ -56,7 +56,8 @@ The trade-off is owning about 80 lines of client code, covered by tests against 
 
 - A second user-assigned identity, `id-dferrite-deploy`, with a federated credential for
   `repo:TURRIvalentin/cnn-microestructura:ref:refs/heads/main` (subject format replaced by
-  amendment 2). No Azure secret is stored in GitHub.
+  amendment 2, branch binding replaced by an environment in amendment 4). No Azure secret is
+  stored in GitHub.
 - **Required reviewers are not available** for environments in private repositories outside
   GitHub Enterprise ("If you are on a GitHub Free, GitHub Pro, or GitHub Team plan, required
   reviewers are only available for public repositories", GitHub Docs, checked 2026-12-20).
@@ -156,3 +157,34 @@ The trade-off is owning about 80 lines of client code, covered by tests against 
   assignments as "unsupported"; the resource id is known before deploying, so `what-if` can
   list them with their scopes. The assignments themselves (principal, role, scope) are
   unchanged.
+
+## Amendment 4 (2026-12-24): trust bound to a GitHub environment once the repository is public
+
+The repository becomes public, which changes two premises of the decision above: anyone can
+read the workflows and their logs and propose pull requests, and environments with
+**required reviewers** become available on the free plan (they were not for private
+repositories, which is why the gate relied on `workflow_dispatch`, the owner check and the
+typed SHA).
+
+- **Environment `azure-deploy`.** The Deploy job runs in it. Its protection rules: the owner
+  as required reviewer (`prevent_self_review` off, since the owner is the only reviewer and
+  starts the runs) and a deployment branch policy that admits only `main`.
+- **Federated credential bound to the environment**, `github-azure-deploy`, subject
+  `repo:<owner>@<owner id>/<repo>@<repo id>:environment:azure-deploy` (immutable prefix read
+  from the GitHub API by `bootstrap.sh`, amendment 2). The branch credential `github-main`
+  is deleted once a run in the environment has signed in; `bootstrap.sh` no longer creates
+  it and warns while it exists.
+- **The existing gate stays**: `workflow_dispatch` only, `main` only, owner only, `what-if`
+  by default, typed SHA for `deploy`. The environment adds a human approval of every run and
+  makes it impossible for any other workflow or branch to obtain an Azure token, which
+  answers the consequence above ("any workflow on `main` could request the token").
+- **Order** (no window in which Deploy cannot sign in): create the environment, add the
+  environment credential next to the branch one, merge this change, run a `what-if`, then
+  delete the branch credential. The runbook is [docs/deploy/PUBLIC_REPO.md](../deploy/PUBLIC_REPO.md).
+- **Also with the repository public:** a ruleset on `main` blocks force-push and deletion;
+  secret scanning with push protection, Dependabot alerts and private vulnerability
+  reporting are enabled; workflows from fork pull requests need approval; CI uses
+  `pull_request` (not `pull_request_target`) with a read-only token and no secrets.
+- *Why not environment secrets as well:* the client, tenant and subscription ids are
+  identifiers, not credentials; moving them would not change who can obtain a token, which
+  the federated credential and the environment already decide.

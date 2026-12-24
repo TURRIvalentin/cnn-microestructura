@@ -1,7 +1,9 @@
 name: Deploy
 
-# Manual only. Required reviewers are not available for environments in private
-# repositories outside GitHub Enterprise (ADR 0001), so the gate is:
+# Manual only. The gate (ADR 0001, amendment 4):
+#   - the job runs in the GitHub environment azure-deploy: it waits for the owner's approval
+#     ("Review deployments"), only main may deploy to it, and Azure trusts only tokens issued
+#     to jobs in that environment;
 #   - workflow_dispatch from main, by the repository owner only;
 #   - action=what-if (default) only previews; action=deploy also needs `confirm` equal to the
 #     short SHA of the commit being deployed.
@@ -43,6 +45,7 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
     runs-on: ubuntu-latest
+    environment: azure-deploy
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
