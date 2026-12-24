@@ -127,11 +127,14 @@ cat <<EOF
 
   federated credential subject       = $SUBJECT
 
-  and, entered by you (never committed): secrets BUDGET_AMOUNT and ALERT_EMAIL.
+  and, entered by you (never committed): variable BUDGET_AMOUNT (whole number) and
+  secret ALERT_EMAIL.
 
 With the GitHub CLI, for example:
   gh secret set AZURE_CLIENT_ID --body "$CLIENT_ID"
   gh variable set AZURE_DEPLOY_PRINCIPAL_ID --body "$PRINCIPAL_ID"
+  gh variable set BUDGET_AMOUNT --body "<monthly amount>"
+  gh secret set ALERT_EMAIL        (prompts for the value, so it stays out of the shell history)
 
 Next: run the 'Deploy' workflow with action=what-if, stage=infra (docs/DEPLOY.md).
 EOF

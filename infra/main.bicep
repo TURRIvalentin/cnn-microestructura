@@ -24,7 +24,7 @@ param imageTag string = 'none'
 @description('Object (principal) id of the deployment identity, allowed to write the demo site.')
 param deployPrincipalId string
 
-@description('Monthly budget amount in the billing currency (from a repository secret).')
+@description('Monthly budget amount in the billing currency (repository variable BUDGET_AMOUNT).')
 @minValue(1)
 param budgetAmount int
 

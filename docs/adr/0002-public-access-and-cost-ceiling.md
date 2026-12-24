@@ -164,3 +164,13 @@ deleting the resource group.
 - A shared office or carrier NAT shares one IP and therefore one demo quota.
 - Limits are per replica: with 2 replicas the effective limits are up to twice those
   configured.
+
+## Amendment 1 (2026-12-24): the budget amount is a repository variable
+
+The monthly budget amount moves from the repository secret `BUDGET_AMOUNT` to a repository
+variable of the same name; the alert e-mail stays a secret (`ALERT_EMAIL`). Neither is
+committed. *Why:* the amount is not sensitive, and GitHub masks every occurrence of a
+secret's value in the logs: a short number such as a budget hid the amount in the `what-if`
+(so it could not be reviewed) and also masked unrelated numbers that contain it, such as
+the repository id in the OIDC subject and the Log Analytics daily cap. Trade-off: the amount
+is visible in the Deploy run logs, which become public if the repository does.

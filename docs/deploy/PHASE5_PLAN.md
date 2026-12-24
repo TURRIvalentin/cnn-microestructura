@@ -39,7 +39,9 @@ Set in ADR 0002 before deployment; not tuned afterwards without a dated amendmen
 
 ## Pending from the owner
 
-- Monthly budget amount and alert e-mail: the owner stores them as GitHub repository secrets
-  (`BUDGET_AMOUNT`, `ALERT_EMAIL`); they are never committed or written in chat.
+- Monthly budget amount and alert e-mail: the owner stores them in GitHub, the amount as the
+  repository variable `BUDGET_AMOUNT` and the e-mail as the secret `ALERT_EMAIL` (the amount
+  was a secret until 2026-12-24, see ADR 0002 amendment 1); they are never committed or
+  written in chat.
 - Azure CLI installation on the owner's machine (`winget install -e --id Microsoft.AzureCLI`):
   done 2026-12-20 (2.94.1, Bicep CLI 0.50.24); `az login` is left to the owner.

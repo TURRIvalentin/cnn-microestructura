@@ -58,18 +58,24 @@ Each step needs the previous one. Nothing is billed until step 7.
    type `yes`. Copy the four values it prints (they are identifiers, not passwords).
 5. [ ] **GitHub secrets and variable:** set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`,
    `AZURE_SUBSCRIPTION_ID` (secrets) and `AZURE_DEPLOY_PRINCIPAL_ID` (variable) from step 4,
-   plus `BUDGET_AMOUNT` and `ALERT_EMAIL` (secrets, entered by you). See the table below.
+   plus `BUDGET_AMOUNT` (variable) and `ALERT_EMAIL` (secret), entered by you. See the table
+   below.
 6. [ ] **What-if:** Actions → Deploy → Run workflow with `action=what-if`, `stage=infra`
    (`confirm` empty). Read the run summary: it lists the resources it would create.
-   **Stop and review it before any deploy.** Expected for `stage=infra`: 12 to create (app
-   identity, registry, two storage accounts with the blob service and the `models`
-   container, Key Vault, Log Analytics, Application Insights, action group, budget, and the
-   deployment identity's Storage Blob Data Contributor role on the web account) and
-   **3 unsupported**: the app identity's AcrPull, Storage Blob Data Reader and Key Vault
-   Secrets User roles. What-if cannot name them because their ids depend on the principal id
-   of an identity created in the same deployment; they are in the template and are created.
-   The budget amount appears as `***` (it is a secret, and GitHub masks every occurrence of
-   its value in the log, including unrelated numbers that contain it).
+   **Stop and review it before any deploy.** Expected for `stage=infra`: **15 to create**,
+   nothing unsupported: app identity, registry, two storage accounts with the blob service
+   and the `models` container, Key Vault, Log Analytics, Application Insights, action group,
+   budget, and four role assignments:
+
+   | principal | role | scope |
+   |---|---|---|
+   | app identity (`principalId` shown as a `reference(...)`) | AcrPull | the registry |
+   | app identity | Storage Blob Data Reader | the `models` container only |
+   | app identity | Key Vault Secrets User | the vault |
+   | deployment identity | Storage Blob Data Contributor | the web storage account only |
+
+   Check the budget amount (`properties.amount`) and the daily cap of Log Analytics
+   (`dailyQuotaGb: 0.15`); the alert e-mail appears as `[parameters('alertEmail')]`.
 7. [ ] Only after that review: `action=deploy`, `stage=infra`, `confirm=<short sha>`, then the
    rest of "Bringing the demo up".
 
@@ -107,10 +113,15 @@ variable again. Every script that changes something shows what it will do and wa
    | `AZURE_TENANT_ID` | secret | tenant id |
    | `AZURE_SUBSCRIPTION_ID` | secret | subscription id |
    | `AZURE_DEPLOY_PRINCIPAL_ID` | variable | deployment identity object id |
-   | `BUDGET_AMOUNT` | secret | monthly budget, entered by the owner |
+   | `BUDGET_AMOUNT` | **variable** | monthly budget (whole number, billing currency), entered by the owner |
    | `ALERT_EMAIL` | secret | e-mail for budget and request alerts, entered by the owner |
 
-   The budget amount and the e-mail are never committed or printed by the workflow.
+   Neither is committed. The e-mail is a secret and never printed. The budget amount is a
+   variable, not a secret: it is not sensitive, and GitHub masks every occurrence of a
+   secret's value in the logs, so a short number like a budget hid the amount in the what-if
+   and also masked unrelated numbers that contain it (a repository id, the 0.15 GB cap).
+   The amount is visible in the logs of the Deploy runs, which become public if the
+   repository does.
 
 ## Bringing the demo up
 

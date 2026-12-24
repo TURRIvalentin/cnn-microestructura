@@ -52,14 +52,18 @@ jobs:
           ACTION: ${{ inputs.action }}
           CONFIRM: ${{ inputs.confirm }}
           HAS_CLIENT: ${{ secrets.AZURE_CLIENT_ID != '' }}
-          HAS_BUDGET: ${{ secrets.BUDGET_AMOUNT != '' }}
+          HAS_BUDGET: ${{ vars.BUDGET_AMOUNT != '' }}
           HAS_EMAIL: ${{ secrets.ALERT_EMAIL != '' }}
           HAS_PRINCIPAL: ${{ vars.AZURE_DEPLOY_PRINCIPAL_ID != '' }}
+          BUDGET: ${{ vars.BUDGET_AMOUNT }}
         run: |
           short="${GITHUB_SHA::7}"
           for v in HAS_CLIENT HAS_BUDGET HAS_EMAIL HAS_PRINCIPAL; do
             [ "${!v}" = "true" ] || { echo "::error::missing repository secret/variable ($v)"; exit 1; }
           done
+          # A variable, not a secret: it is not sensitive, and a short numeric secret is masked
+          # everywhere in the log, hiding the budget in the what-if and corrupting other numbers.
+          [[ "$BUDGET" =~ ^[1-9][0-9]*$ ]] || { echo "::error::variable BUDGET_AMOUNT must be a whole number"; exit 1; }
           if [ "$ACTION" = "deploy" ] && [ "$CONFIRM" != "$short" ]; then
             echo "::error::action=deploy needs confirm=$short (the commit being deployed)"
             exit 1
@@ -92,7 +96,7 @@ jobs:
 
       - name: What-if
         env:
-          BUDGET: ${{ secrets.BUDGET_AMOUNT }}
+          BUDGET: ${{ vars.BUDGET_AMOUNT }}
           EMAIL: ${{ secrets.ALERT_EMAIL }}
           PRINCIPAL: ${{ vars.AZURE_DEPLOY_PRINCIPAL_ID }}
         run: |
@@ -110,7 +114,7 @@ jobs:
       - name: Deploy infrastructure
         if: inputs.action == 'deploy' && inputs.stage == 'infra'
         env:
-          BUDGET: ${{ secrets.BUDGET_AMOUNT }}
+          BUDGET: ${{ vars.BUDGET_AMOUNT }}
           EMAIL: ${{ secrets.ALERT_EMAIL }}
           PRINCIPAL: ${{ vars.AZURE_DEPLOY_PRINCIPAL_ID }}
         run: |
@@ -134,7 +138,7 @@ jobs:
         id: app
         if: inputs.action == 'deploy' && inputs.stage == 'full'
         env:
-          BUDGET: ${{ secrets.BUDGET_AMOUNT }}
+          BUDGET: ${{ vars.BUDGET_AMOUNT }}
           EMAIL: ${{ secrets.ALERT_EMAIL }}
           PRINCIPAL: ${{ vars.AZURE_DEPLOY_PRINCIPAL_ID }}
         run: |
