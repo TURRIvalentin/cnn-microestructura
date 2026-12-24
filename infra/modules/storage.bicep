@@ -8,6 +8,9 @@ param location string
 param modelsAccountName string
 param webAccountName string
 param appPrincipalId string
+
+@description('Resource id of the app identity: seeds the role assignment names, so what-if can show them.')
+param appIdentityId string
 param deployPrincipalId string
 param tags object
 
@@ -48,7 +51,7 @@ resource modelsContainer 'Microsoft.Storage/storageAccounts/blobServices/contain
 }
 
 resource appRead 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(modelsContainer.id, appPrincipalId, blobReaderRoleId)
+  name: guid(modelsContainer.id, appIdentityId, blobReaderRoleId)
   scope: modelsContainer
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobReaderRoleId)

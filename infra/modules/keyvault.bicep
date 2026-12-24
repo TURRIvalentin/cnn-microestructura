@@ -5,6 +5,9 @@
 param location string
 param name string
 param appPrincipalId string
+
+@description('Resource id of the app identity: seeds the role assignment names, so what-if can show them.')
+param appIdentityId string
 param tags object
 
 var secretsUserRoleId = '4633458b-17de-408a-b874-0445c86b69e6'
@@ -27,7 +30,7 @@ resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
 }
 
 resource appSecrets 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  name: guid(vault.id, appPrincipalId, secretsUserRoleId)
+  name: guid(vault.id, appIdentityId, secretsUserRoleId)
   scope: vault
   properties: {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', secretsUserRoleId)

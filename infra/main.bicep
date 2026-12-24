@@ -69,6 +69,7 @@ module registry 'modules/registry.bicep' = {
     location: location
     name: 'acr${prefix}${suffix}'
     appPrincipalId: appIdentity.properties.principalId
+    appIdentityId: appIdentity.id
     tags: tags
   }
 }
@@ -80,6 +81,7 @@ module storage 'modules/storage.bicep' = {
     modelsAccountName: take('stdfm${suffix}', 24)
     webAccountName: take('stdfw${suffix}', 24)
     appPrincipalId: appIdentity.properties.principalId
+    appIdentityId: appIdentity.id
     deployPrincipalId: deployPrincipalId
     tags: tags
   }
@@ -91,6 +93,7 @@ module vault 'modules/keyvault.bicep' = {
     location: location
     name: 'kv-${prefix}-${take(suffix, 8)}'
     appPrincipalId: appIdentity.properties.principalId
+    appIdentityId: appIdentity.id
     tags: tags
   }
 }
