@@ -206,6 +206,17 @@ If you use this data, cite:
 > microstructure datasets*. Integrating Materials and Manufacturing Innovation, 6(2):197–205, 2017.
 > doi: [10.1007/s40192-017-0097-0](https://doi.org/10.1007/s40192-017-0097-0)
 
+Figures and screenshots that show micrographs are adaptations (cropped, downscaled, overlaid
+or embedded in a page); each folder states the changes: [Phase 3 figures](docs/figures/phase3/README.md),
+[demo screenshots](docs/figures/demo/README.md).
+
+**Pretrained weights.** The backbones are timm's ImageNet-1k models
+(`resnet18.a1_in1k`, `efficientnet_b0.ra_in1k`, `convnext_tiny.fb_in1k`), released under
+Apache-2.0 and pinned by revision and SHA-256 in
+[`configs/models/backbones.yaml`](configs/models/backbones.yaml). They are downloaded, never
+committed. ImageNet's own terms of access cover the dataset they were trained on; see
+[docs/THIRD_PARTY.md](docs/THIRD_PARTY.md#pretrained-weights-and-imagenet).
+
 ## Future extensions
 
 - **Domain-specific pretrained encoders (Phase 2, E8).** Compare the ImageNet weights with
@@ -218,4 +229,8 @@ If you use this data, cite:
 
 ## License
 
-Code: [MIT](LICENSE). Data: CC BY 3.0 US, owned by its authors (see above).
+- **Code:** [MIT](LICENSE).
+- **Data:** UHCSDB, CC BY 3.0 US, owned by its authors (see above); not redistributed here.
+- **Pretrained weights:** Apache-2.0 (timm), trained on ImageNet-1k; not redistributed here.
+- **Third-party software** in the API image: all permissive (MIT, BSD, Apache-2.0, PSF);
+  inventory and notes in [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).

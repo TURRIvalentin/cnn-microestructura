@@ -16,7 +16,7 @@ mean ± std across folds describes fold-to-fold variability; **it is not a confi
 | Training data | All 759 UHCSDB images with a sample id (43 samples, 6831 patches) |
 | Serving | ONNX backbone + NumPy head, SHA-256 verified on load; see [API.md](API.md) |
 | Code / version | This repository; metadata in [`docs/results/phase2/deployment_candidate_resnet18_logreg_v1.json`](results/phase2/deployment_candidate_resnet18_logreg_v1.json). Weights are not committed |
-| License | Code MIT. Training data CC BY 3.0 US (DeCost et al., 2017), see [DATA.md](DATA.md) |
+| License | Code MIT. Training data CC BY 3.0 US (DeCost et al., 2017), see [DATA.md](DATA.md). Backbone weights Apache-2.0 (timm), trained on ImageNet-1k, whose terms of access limit the dataset to non-commercial research and education; see [THIRD_PARTY.md](THIRD_PARTY.md#pretrained-weights-and-imagenet). The bundle (`model.onnx` contains the ResNet18 weights) is not redistributed |
 
 ### Why this model
 
