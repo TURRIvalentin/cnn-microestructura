@@ -129,7 +129,7 @@ def draw(summaries: list[LeakageSummary], label_set: str, out_dir: Path) -> list
     fig.text(
         0.02, 0.925,
         f"UHCSDB, {LABEL_SET_TEXT.get(label_set, label_set)}. Dots: the {n_folds} outer folds "
-        "of each split (5-fold CV × 3 seeds, same seeds for both).\n"
+        "of each split (5-fold CV × 3 seeds; same seeds, different partitions).\n"
         "Bars: mean ± std across folds (fold-to-fold variability, not a confidence interval).",
         fontsize=9, color=TEXT_2, ha="left", va="top", linespacing=1.4,
     )  # fmt: skip

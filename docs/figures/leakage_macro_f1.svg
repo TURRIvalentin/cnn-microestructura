@@ -534,7 +534,7 @@ z
    <text style="font-weight: 700; font-size: 13px; font-family: 'DejaVu Sans'; text-anchor: start; fill: #191919" x="12.096" y="13.104" transform="rotate(-0 12.096 13.104)">Splitting by image instead of by sample inflates macro-F1</text>
   </g>
   <g id="text_24">
-   <text style="font-size: 9px; font-family: 'DejaVu Sans'; fill: #666666" transform="translate(12.096 36.863437)">UHCSDB, five classes. Dots: the 15 outer folds of each split (5-fold CV × 3 seeds, same seeds for both).</text>
+   <text style="font-size: 9px; font-family: 'DejaVu Sans'; fill: #666666" transform="translate(12.096 36.863437)">UHCSDB, five classes. Dots: the 15 outer folds of each split (5-fold CV × 3 seeds; same seeds, different partitions).</text>
    <text style="font-size: 9px; font-family: 'DejaVu Sans'; fill: #666666" transform="translate(12.096 49.463437)">Bars: mean ± std across folds (fold-to-fold variability, not a confidence interval).</text>
   </g>
   <g id="text_25">
