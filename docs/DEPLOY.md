@@ -41,7 +41,8 @@ reasons are in [ADR 0001](adr/0001-azure-deployment-architecture.md) (architectu
 
 ## Phase 5.6 checklist (owner, in order)
 
-Each step needs the previous one. Nothing is billed until step 7.
+Each step needs the previous one. Nothing here is billed: billing starts in the deploy
+session below.
 
 1. [ ] **Install the Azure CLI** (`winget install -e --id Microsoft.AzureCLI`) and open a new
    Git Bash window so `az` is on the `PATH`; `az version` shows it.
@@ -76,8 +77,82 @@ Each step needs the previous one. Nothing is billed until step 7.
 
    Check the budget amount (`properties.amount`) and the daily cap of Log Analytics
    (`dailyQuotaGb: 0.15`); the alert e-mail appears as `[parameters('alertEmail')]`.
-7. [ ] Only after that review: `action=deploy`, `stage=infra`, `confirm=<short sha>`, then the
-   rest of "Bringing the demo up".
+7. [ ] **Stop here until publication day.** Nothing is deployed ahead of time: the whole
+   deployment runs in one session just before the project is published (next section),
+   so nothing bills while there is nobody to see the demo.
+
+## Deploy session (publication day)
+
+One sitting of about an hour and a half, in Git Bash at the repository root, right before
+the repository is made public and the post goes out. Steps 1–6 of the checklist must be
+done; the infra what-if was last reviewed on 2026-12-24 (run 51626133833). Each step needs
+the previous one; if a step fails, stop and see "If something fails" below.
+
+**Before (no cost):**
+
+1. `git switch main && git pull --ff-only && git status` — clean, and `HEAD` is what will be
+   deployed. CI is green for it: `gh run list --workflow CI --limit 1`.
+2. If more than a week has passed since the last price check, repeat checklist step 3
+   (pricing calculator, "Environment Management Hour").
+3. `az login`, `az account show` (the subscription to bill), `gh auth status`.
+4. `source .venv/Scripts/activate && python scripts/model_lock.py --check`.
+5. `bash scripts/azure/bootstrap.sh` — idempotent; expect "keep federated credential
+   github-main (subject already correct)". Type `yes`.
+
+**Infrastructure (billing starts at step 7):**
+
+6. `gh workflow run deploy.yml -f action=what-if -f stage=infra`, then, after a few seconds
+   (so the new run is listed), `gh run watch "$(gh run list --workflow deploy.yml --limit 1 --json databaseId --jq '.[0].databaseId')"`.
+   Read the summary against checklist step 6 (15 to create, the four role assignments, the
+   budget amount).
+7. `SHA="$(git rev-parse HEAD | cut -c1-7)"` and
+   `gh workflow run deploy.yml -f action=deploy -f stage=infra -f confirm="$SHA"`; watch it as
+   above. **Write down the time (UTC): T0, registry billing starts.**
+8. Check the mailbox of `ALERT_EMAIL` for the Azure Monitor message saying it was added to
+   action group `ag-dferrite` (proves alerts can reach you).
+9. `bash scripts/azure/set_api_key.sh` — store the printed key in a password manager.
+10. `bash scripts/azure/upload_model.sh` — uploads and verifies the bundle.
+
+**App and demo:**
+
+11. `gh workflow run deploy.yml -f action=what-if -f stage=full`; watch. Expect, in addition to
+    the infra resources (unchanged or noise only): environment `cae-dferrite`, app
+    `ca-dferrite-api` (image tag = the full commit SHA, 0.5 vCPU / 1 GiB, 0–2 replicas) and
+    alert `alert-dferrite-requests`.
+12. `gh workflow run deploy.yml -f action=deploy -f stage=full -f confirm="$SHA"`; watch. The
+    smoke test must pass; the job summary prints the API and demo URLs. **Write down the
+    time (UTC): T1, the Container Apps environment exists.**
+13. By hand: open the demo URL, wait out the cold-start message, classify one real micrograph;
+    `curl -s https://<fqdn>/health`; one programmatic call:
+    `curl -s -X POST "https://<fqdn>/predict" -H "X-API-Key: <key>" -H "Content-Type: image/png" --data-binary @<micrograph>.png`.
+14. Take the README screenshots (Phase 6): the page while it wakes up, and a result.
+15. Commit the README with the demo URL and screenshots and push (a push does not redeploy).
+16. Publish: run the pre-publication check of Phase 6, make the repository public, post.
+
+**If something fails:** stage `full` rolls the app back by itself when there is a previous
+image (there is none on the first deploy). To stop requests at once, run `kill_switch.sh`;
+to stop all billing, run `teardown.sh`. Fix, push, and resume from the failed step.
+
+### First-day billing check (Environment Management Hour)
+
+ADR 0002 leaves one cost question open: whether the meter "Environment Management Hour"
+(≈ USD 0.10/h, ≈ 2.40/day, ≈ 73/month) bills a Consumption-only Container Apps environment.
+The calculator check reduces the risk; the bill is the proof. Cost data arrives 8–24 h late
+(sometimes more), so:
+
+1. **At T1 + 24 h and again at T1 + 48 h**: Azure portal → Cost Management → Cost analysis →
+   scope: resource group `rg-dferrite` → view "Daily costs", **group by Meter**, from the T0
+   date.
+2. **Expected:** Container Registry "Basic Registry Unit" ≈ 0.17/day; storage and Key Vault
+   cents; Container Apps vCPU, memory and requests at 0 (free grant).
+3. **Red flag:** any "Environment Management Hour" line, or any Container Apps cost that
+   accrues every hour while the app sits at 0 replicas.
+4. **If the red flag appears**, decide the same day, with these numbers (ADR 0002,
+   "Alternatives"): keep it for the promotion window knowingly (≈ 2.40/day, ≈ 34 for two
+   weeks), or run `teardown.sh` and plan the switch to App Service B1. Waiting the 48 h for
+   the data costs at most ≈ USD 5 of that meter.
+5. Either way, the budget only e-mails (with the same delay): act on what the cost analysis
+   shows, not on the absence of budget e-mails.
 
 ## What each script creates and deletes
 
