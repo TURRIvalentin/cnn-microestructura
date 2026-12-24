@@ -139,3 +139,20 @@ The trade-off is owning about 80 lines of client code, covered by tests against 
   re-created repository with the same name cannot inherit the trust; reading them from the
   API keeps the script correct if the repository is re-created (new id) or the setting
   changes. The cost is one more prerequisite: `gh`, signed in.
+
+## Amendment 3 (2026-12-24): AcrPush as a fallback; role assignment names
+
+- **`AcrPush` stays allowed but unassigned.** The workflow pushes the image with the
+  deployment identity's `Contributor` role, which includes push and pull while the registry
+  uses its default permissions mode ("RBAC Registry Permissions"). `AcrPush` remains in the
+  condition of the RBAC Administrator role as the fallback: if pushing with `Contributor`
+  stops working (for example the registry is switched to ABAC repository permissions), an
+  `AcrPush` assignment on the registry for the deployment identity can be added in Bicep
+  without touching the bootstrap. *Why not assign it now:* it would duplicate a permission
+  `Contributor` already grants.
+- **The app identity's role assignment names are seeded with the identity's resource id**
+  (`guid(<scope id>, <identity resource id>, <role id>)`) instead of its principal id. The
+  principal id only exists once the identity is created, so `what-if` reported those three
+  assignments as "unsupported"; the resource id is known before deploying, so `what-if` can
+  list them with their scopes. The assignments themselves (principal, role, scope) are
+  unchanged.

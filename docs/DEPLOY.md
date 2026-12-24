@@ -193,6 +193,13 @@ workflow replaces it with the deployed API URL.
   `model not loaded`, then rerun `upload_model.sh`.
 - **The revision does not start and mentions `api-keys`:** the Key Vault secret does not
   exist yet; run `set_api_key.sh`.
+- **`docker push` is denied in "Build and push the image" (stage `full`):** the deployment
+  identity pushes with its Contributor role, which can push while the registry uses its
+  default permissions mode ("RBAC Registry Permissions"). If that changes (for example the
+  registry is switched to ABAC repository permissions), add an `AcrPush` assignment for
+  `deployPrincipalId` on the registry in `infra/modules/registry.bicep`. The bootstrap's
+  condition already allows the deployment identity to assign `AcrPush`, so no bootstrap
+  change is needed (ADR 0001, amendment 3).
 - **Static website errors when publishing the demo:** shared keys are disabled on the web
   storage account, so the workflow uses Entra ID (`--auth-mode login`); the deployment
   identity needs "Storage Blob Data Contributor" on it, which the Bicep assigns.

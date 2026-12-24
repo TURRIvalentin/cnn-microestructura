@@ -103,6 +103,9 @@ for attempt in 1 2 3 4 5 6; do
   sleep 10
 done
 
+# AcrPush is allowed but not assigned: the workflow pushes with Contributor, which can push
+# in the registry's default permissions mode. It stays as the fallback if that ever stops
+# working (ADR 0001, amendment 3).
 ALLOWED="$ROLE_ACR_PULL, $ROLE_ACR_PUSH, $ROLE_BLOB_READER, $ROLE_BLOB_CONTRIBUTOR, $ROLE_KV_SECRETS_USER"
 CONDITION="((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$ALLOWED})) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {$ALLOWED}))"
 EXISTING="$(az role assignment list --assignee "$PRINCIPAL_ID" --role "$ROLE_RBAC_ADMIN" \
