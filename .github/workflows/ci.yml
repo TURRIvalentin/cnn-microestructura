@@ -101,6 +101,14 @@ jobs:
           assert os.getuid() == 10001
           print('no heavy or build packages; non-root')"
 
+      - name: No copyleft optional libraries loaded by Pillow (docs/THIRD_PARTY.md)
+        run: |
+          docker run --rm --entrypoint python dferrite-api:ci -c "
+          from PIL import features
+          loaded = [f for f in ('libimagequant', 'fribidi') if features.check(f)]
+          assert not loaded, f'copyleft optional libraries loaded: {loaded}'
+          print('Pillow: libimagequant (GPL-3.0) and FriBiDi (LGPL-2.1) not loaded')"
+
       - name: Smoke test without a model (read-only filesystem)
         run: |
           key="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
