@@ -12,6 +12,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import math
 import random
 from pathlib import Path
 
@@ -109,7 +110,12 @@ def draw(summaries: list[LeakageSummary], label_set: str, out_dir: Path) -> list
     )  # fmt: skip
     ax.set_yticks(range(len(summaries)), [MODEL_LABEL.get(s.model, s.model) for s in summaries])
     ax.set_ylim(len(summaries) - 0.5, -0.75)
-    ax.set_xlim(0.3, 1.0)
+    # Left limit from the data (every fold and every mean - std), rounded down to 0.1.
+    lowest = min(
+        min(*s.grouped, *s.image, s.grouped_mean - s.grouped_std, s.image_mean - s.image_std)
+        for s in summaries
+    )
+    ax.set_xlim(math.floor((lowest - 0.02) * 10) / 10, 1.0)
     ax.set_xlabel("macro-F1 (image level)")
     ax.xaxis.grid(True, color=GRID, lw=0.8)
     ax.set_axisbelow(True)
