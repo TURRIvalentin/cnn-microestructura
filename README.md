@@ -134,7 +134,10 @@ above gives the link during a window.
 
 The micrograph is UHCSDB `micrograph12` (CC BY 3.0 US, DeCost et al. 2017), chosen by a fixed
 rule among images never used for training. A single example, **not a performance estimate**:
-[how it was chosen and captured](docs/figures/demo/README.md). Design and costs:
+[how it was chosen and captured](docs/figures/demo/README.md). The page also offers five
+example micrographs from the training set, one per class, and a hard one, to classify with
+one click; it says that they do not measure performance
+([record](docs/THIRD_PARTY.md#example-micrographs-of-the-demo-page)). Design and costs:
 [ADR 0001](docs/adr/0001-azure-deployment-architecture.md),
 [ADR 0002](docs/adr/0002-public-access-and-cost-ceiling.md),
 [deployment guide](docs/DEPLOY.md).

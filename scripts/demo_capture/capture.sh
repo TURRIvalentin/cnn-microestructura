@@ -81,10 +81,10 @@ shoot() {  # shoot <output> <height> <virtual time ms> <url>
 
 # Cold start: point the page at a closed port, so it keeps waiting for the service.
 printf 'window.DFERRITE_API = "http://127.0.0.1:9";\n' > "$WORK/site/config.js"
-shoot "$WORK/cold.png" 1050 6000 "http://localhost:$PORT/"
+shoot "$WORK/cold.png" 2100 6000 "http://localhost:$PORT/"
 
 printf 'window.DFERRITE_API = "%s";\n' "$API" > "$WORK/site/config.js"
-shoot "$WORK/result.png" 1900 20000 \
+shoot "$WORK/result.png" 2900 20000 \
   "http://localhost:$PORT/?capture=result&name=$NAME&magnification=$MAG"
 
 # Trim the empty page bottom; save without metadata.
