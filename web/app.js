@@ -14,6 +14,8 @@
   const statusDot = $("status-dot");
   const submit = $("submit");
   const errorBox = $("error");
+  let exampleSelected = false;   // the file input holds an example, not the user's own file
+  let exampleSubmitted = false;  // the last submitted file was an example
 
   function setStatus(text, state) {
     statusText.textContent = text;
@@ -82,6 +84,7 @@
     $("predicted").textContent = body.predicted_class;
     $("confidence").textContent = "(confidence " + body.confidence.toFixed(2) + ")";
     $("low-confidence").hidden = !body.low_confidence;
+    $("training-note").hidden = !exampleSubmitted;
 
     const list = $("probabilities");
     list.replaceChildren();
@@ -184,6 +187,38 @@
       submit.disabled = false;
       submit.textContent = "Classify";
     }
+  });
+
+  // Example micrographs: put the original file into the file input, as if the user had picked
+  // it, fill its magnification and submit through the same path as an upload. While the service
+  // is still waking up, the file is only selected; "Classify" sends it once the service is ready.
+  async function useExample(button) {
+    if (submit.textContent !== "Classify") return;  // a prediction is in flight
+    showError("");
+    try {
+      const response = await fetch(button.dataset.src, { credentials: "omit" });
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const blob = await response.blob();
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([blob], button.dataset.name, { type: "image/png" }));
+      $("file").files = transfer.files;
+      $("file").dispatchEvent(new Event("change"));
+      exampleSelected = true;  // after the change event, which resets it
+    } catch (err) {
+      return showError("Could not load the example. Please try again.");
+    }
+    $("magnification").value = button.dataset.magnification || "";
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    $("form").scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+    if (!submit.disabled) submit.click();
+  }
+
+  // A file the user picks is their own; remember what each submission was for the result.
+  $("file").addEventListener("change", () => { exampleSelected = false; });
+  $("form").addEventListener("submit", () => { exampleSubmitted = exampleSelected; });
+
+  document.querySelectorAll("[data-example]").forEach((button) => {
+    button.addEventListener("click", () => useExample(button));
   });
 
   if (!API) {

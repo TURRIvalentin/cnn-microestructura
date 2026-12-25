@@ -38,7 +38,7 @@ cleanup() {
 }
 trap cleanup EXIT
 mkdir -p "$WORK/site" "$WORK/profile" "$OUT"
-cp web/* "$WORK/site/"
+cp -r web/. "$WORK/site/"
 cp scripts/demo_capture/capture.js "$WORK/site/"
 sed -i 's|  <script src="app.js"></script>|  <script src="app.js"></script>\n  <script src="capture.js"></script>|' \
   "$WORK/site/index.html"

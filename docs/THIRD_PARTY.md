@@ -8,11 +8,47 @@ This is an engineering inventory, not legal advice.
 | component | where it is used | license | distributed by this project? |
 |---|---|---|---|
 | This repository's code | everything | [MIT](../LICENSE) | yes (the repository) |
-| UHCSDB micrographs and metadata (DeCost et al., 2017) | training and evaluation data | [CC BY 3.0 US](http://creativecommons.org/licenses/by/3.0/us/) | the data is **not**; adapted micrographs appear in [figures/phase3](figures/phase3/README.md) and [figures/demo](figures/demo/README.md), and per-image results derived from its metadata in `docs/results/`, all with attribution |
+| UHCSDB micrographs and metadata (DeCost et al., 2017) | training and evaluation data | [CC BY 3.0 US](http://creativecommons.org/licenses/by/3.0/us/) | the data is **not**, except six example micrographs of the demo page (see [below](#example-micrographs-of-the-demo-page)); adapted micrographs appear in [figures/phase3](figures/phase3/README.md) and [figures/demo](figures/demo/README.md), and per-image results derived from its metadata in `docs/results/`, all with attribution |
 | Pretrained weights `timm/resnet18.a1_in1k`, `timm/efficientnet_b0.ra_in1k`, `timm/convnext_tiny.fb_in1k` | frozen backbones (Phase 2); ResNet18 is the deployed backbone | Apache-2.0 (model cards at the revisions pinned in [`backbones.yaml`](../configs/models/backbones.yaml)); trained on ImageNet-1k, see below | **no**: downloaded by `scripts/download_weights.py`; the ResNet18 weights are inside the deployed `model.onnx`, kept in a private storage container |
 | 21 Python packages of the API image | the API container | permissive (table below) | no: the image lives in a private registry and is only run |
 | `python:3.11-slim` base image | the API container | Python: PSF-2.0; Debian packages: their own licenses | no |
 | Development and experiment packages (PyTorch, timm, scikit-learn, MLflow, …) | local experiments and CI | permissive, plus MPL-2.0 for `certifi` and `tqdm` (161 packages checked) | no |
+
+## Example micrographs of the demo page
+
+**An exception to "never commit data".** `web/examples/` holds six UHCSDB micrographs, so
+that visitors without SEM images can try the demo with one click. They are the only dataset
+images in the repository; the rest of the data stays out (`/data/` is ignored).
+`tests/test_web_examples.py` fails if a file is added, removed or changed without updating
+this table, or if the page stops referencing it.
+
+| file | UHCSDB label | sample | magnification | role | SHA-256 |
+|---|---|---|---|---|---|
+| `micrograph76.png` | spheroidite | uhcsdb-6 | 1964 | clear | `2dd35980f7a5eba8dccb974c61fd2c577e123b3d1900481681b919eafafc94d4` |
+| `micrograph1134.png` | network | uhcsdb-3 | 98 | clear | `93cb0a2f3ac2afca93a89f1e6bc868d8739eacae7004243279ee97b8a293e41a` |
+| `micrograph359.png` | spheroidite+widmanstatten | uhcsdb-34 | 982 | clear | `44895c11e44242455d5dbec737586da0c5824ad3204fb645b12e00dd360e36cc` |
+| `micrograph1260.png` | pearlite | uhcsdb-3 | 11785 | clear | `dc042f10892df49df28cb16272bf2e7bb10f56a572d768d43057d012c441d739` |
+| `micrograph193.png` | pearlite+spheroidite | uhcsdb-5 | 4910 | clear | `17416bbe2ddbf586e371d00817f103c7f83d2945e493d3b9b9fcd4a71b2c2e1f` |
+| `micrograph351.png` | spheroidite | uhcsdb-16 | 982 | hard | `584b8ab60bfd644994aedd8e20c469541c3170f4b8a64f8b4f097fd1e4f353ad` |
+
+- **License and attribution.** CC BY 3.0 US, attributed on the page next to the images:
+  B.L. DeCost, M.D. Hecht, T. Francis, Y.N. Picard, B.A. Webler & E.A. Holm, *UHCSDB
+  (UltraHigh Carbon Steel micrograph DataBase): tools for exploring large heterogeneous
+  microstructure datasets*, Integrating Materials and Manufacturing Innovation 6(2):197–205,
+  2017, doi: [10.1007/s40192-017-0097-0](https://doi.org/10.1007/s40192-017-0097-0).
+- **Changes made.** Converted from TIFF to PNG without changing any pixel, at the original
+  645×522 px (the model is sensitive to scale, E9). The SEM data bar stays in the files, as
+  in an upload; the page's thumbnails hide it with CSS and the service crops it before
+  predicting.
+- **How they were chosen.** By the Phase 3 selection rule, fixed before this page existed
+  ([report](results/phase3/REPORT.md), "Committed figures"): per class, the most confident
+  correct out-of-fold prediction of the E3 probe (repeat 0) is a clear example; the hard
+  example is the most confident `spheroidite` error, which the deployed model also
+  misclassifies (as `spheroidite+widmanstatten`, 0.70).
+- **They do not measure performance.** All six are training images of the deployed model,
+  and the page says so. `python scripts/build_demo_examples.py` rebuilds them from the
+  UHCSDB TIFFs, checks the pixels, verifies the model bundle against
+  `deploy/model.lock.json` and fails if a clear example is not classified as its label.
 
 ## Pretrained weights and ImageNet
 
@@ -73,8 +109,9 @@ No package in the image is under the GPL, LGPL, AGPL or another copyleft license
 
 ## Obligations, in short
 
-- **The repository** distributes MIT code and documentation, and adapted UHCSDB micrographs
-  with the attribution CC BY 3.0 US requires (authors, title, license link, changes made).
+- **The repository and the demo page** distribute MIT code and documentation, and adapted
+  UHCSDB micrographs with the attribution CC BY 3.0 US requires (authors, title, license
+  link, changes made).
 - **The service** runs the image without distributing it. None of its components is under a
   network-copyleft license (AGPL), so running it creates no source-disclosure obligation.
 - **If the image were ever published**, the license texts above already travel inside it;

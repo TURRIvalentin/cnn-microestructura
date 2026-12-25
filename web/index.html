@@ -10,15 +10,22 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <span class="wordmark">dferrite</span>
+      <span class="tag">Research demo</span>
+    </div>
+  </header>
+
   <main>
-    <header>
-      <h1>dferrite</h1>
+    <header class="intro">
+      <h1>Microstructure classifier</h1>
       <p class="lead">Classifies the primary microconstituent of an SEM micrograph of
         ultrahigh-carbon steel.</p>
       <p class="lead es" lang="es">Clasifica el microconstituyente principal de una micrografía SEM de acero de ultra alto carbono.</p>
     </header>
 
-    <aside class="notice" role="note">
+    <aside class="card notice" role="note">
       <strong>Research model, trained on a single alloy family.</strong>
       It was trained only on SEM micrographs of ultrahigh-carbon steel from one public
       database (UHCSDB). Results on other steels, microscopes or preparations are not
@@ -35,20 +42,86 @@
       <span id="status-text">Checking the service…</span>
     </section>
 
-    <section class="card">
+    <section class="card" aria-labelledby="examples-title">
+      <h2 id="examples-title">Try an example</h2>
+      <p class="card-intro">Five micrographs from the training set, one per class, chosen because
+        they are clear. They show how the demo works; they <strong>do not measure the model’s
+        performance</strong> (the cross-validated figures are at the bottom of the page).</p>
+      <p class="es small" lang="es">Cinco micrografías del conjunto de entrenamiento, una por clase, elegidas por ser claras. Sirven para probar la demo; <strong>no miden el rendimiento del modelo</strong>.</p>
+
+      <ul class="examples">
+        <li><button type="button" class="example" data-example data-src="examples/micrograph76.png" data-name="micrograph76.png" data-magnification="1964">
+          <img src="examples/micrograph76.png" width="645" height="522" loading="lazy" decoding="async" alt="SEM micrograph labelled spheroidite">
+          <span class="example-label">spheroidite</span>
+          <span class="example-meta">1964×<br>micrograph76</span>
+        </button></li>
+        <li><button type="button" class="example" data-example data-src="examples/micrograph1134.png" data-name="micrograph1134.png" data-magnification="98">
+          <img src="examples/micrograph1134.png" width="645" height="522" loading="lazy" decoding="async" alt="SEM micrograph labelled network">
+          <span class="example-label">network</span>
+          <span class="example-meta">98×<br>micrograph1134</span>
+        </button></li>
+        <li><button type="button" class="example" data-example data-src="examples/micrograph359.png" data-name="micrograph359.png" data-magnification="982">
+          <img src="examples/micrograph359.png" width="645" height="522" loading="lazy" decoding="async" alt="SEM micrograph labelled spheroidite+widmanstatten">
+          <span class="example-label">spheroidite+<wbr>widmanstatten</span>
+          <span class="example-meta">982×<br>micrograph359</span>
+        </button></li>
+        <li><button type="button" class="example" data-example data-src="examples/micrograph1260.png" data-name="micrograph1260.png" data-magnification="11785">
+          <img src="examples/micrograph1260.png" width="645" height="522" loading="lazy" decoding="async" alt="SEM micrograph labelled pearlite">
+          <span class="example-label">pearlite</span>
+          <span class="example-meta">11785×<br>micrograph1260</span>
+        </button></li>
+        <li><button type="button" class="example" data-example data-src="examples/micrograph193.png" data-name="micrograph193.png" data-magnification="4910">
+          <img src="examples/micrograph193.png" width="645" height="522" loading="lazy" decoding="async" alt="SEM micrograph labelled pearlite+spheroidite">
+          <span class="example-label">pearlite+<wbr>spheroidite</span>
+          <span class="example-meta">4910×<br>micrograph193</span>
+        </button></li>
+      </ul>
+
+      <details class="hard">
+        <summary>Show a hard example</summary>
+        <div class="hard-body">
+          <button type="button" class="example" data-example data-src="examples/micrograph351.png" data-name="micrograph351.png" data-magnification="982">
+            <img src="examples/micrograph351.png" width="645" height="522" loading="lazy" decoding="async" alt="SEM micrograph labelled spheroidite">
+            <span class="example-label">spheroidite</span>
+            <span class="example-meta">982×<br>micrograph351</span>
+          </button>
+          <p class="small">Labelled <strong>spheroidite</strong> in UHCSDB. In cross-validation it
+            was the most confident error for its class (predicted
+            spheroidite+widmanstatten), and the deployed model still gets it wrong, although
+            this image was part of its training data.</p>
+        </div>
+      </details>
+
+      <p class="attribution">Click an example to classify it: the original image is sent at its
+        native resolution, because the model is sensitive to scale; the thumbnails hide the SEM
+        data bar, which the service crops. Micrographs from UHCSDB, B.L. DeCost et al.,
+        <em>Integrating Materials and Manufacturing Innovation</em> 6(2):197–205, 2017,
+        licensed under <a href="http://creativecommons.org/licenses/by/3.0/us/" rel="noopener noreferrer" target="_blank">CC BY 3.0 US</a>;
+        converted from TIFF to PNG without changing any pixel.</p>
+    </section>
+
+    <section class="card" aria-labelledby="upload-title">
+      <h2 id="upload-title">Classify your own micrograph</h2>
       <form id="form">
-        <label for="file">Micrograph (PNG, TIFF or JPEG, up to 5 MB)</label>
-        <input id="file" name="file" type="file" accept="image/png,image/tiff,image/jpeg,.tif,.tiff" required>
-        <label for="magnification">Magnification (optional, e.g. 1000)</label>
-        <input id="magnification" name="magnification" type="number" min="1" step="any" placeholder="e.g. 1000">
+        <div class="field">
+          <label for="file">Micrograph (PNG, TIFF or JPEG, up to 5 MB)</label>
+          <input id="file" name="file" type="file" accept="image/png,image/tiff,image/jpeg,.tif,.tiff" required>
+        </div>
+        <div class="field">
+          <label for="magnification">Magnification (optional, e.g. 1000)</label>
+          <input id="magnification" name="magnification" type="number" min="1" step="any" placeholder="e.g. 1000">
+        </div>
         <button id="submit" type="submit" disabled>Classify</button>
       </form>
       <div id="preview-wrap" hidden><img id="preview" alt="Selected micrograph"></div>
     </section>
 
-    <section id="result" class="card" hidden aria-live="polite">
+    <section id="result" class="card result" hidden aria-live="polite">
       <h2>Result</h2>
       <p class="prediction"><span id="predicted"></span> <span id="confidence" class="muted"></span></p>
+      <p id="training-note" class="note" hidden>This image is part of the training set; its result
+        does not measure the model’s performance.
+        <span class="es" lang="es">Esta imagen forma parte del conjunto de entrenamiento; su resultado no mide el rendimiento del modelo.</span></p>
       <p id="low-confidence" class="warning" hidden>
         Low confidence: in cross-validation, predictions below the 0.6 threshold were right
         only about 56 % of the time. Treat this result with caution.
