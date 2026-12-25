@@ -9,7 +9,9 @@ reasons are in [ADR 0001](adr/0001-azure-deployment-architecture.md) (architectu
 > (`what-if`) unless it is explicitly told to deploy a given commit. The scripts read the
 > answer from the terminal (`/dev/tty`), never from stdin: run them yourself in an
 > interactive terminal; `yes | bash scripts/azure/...` or a run without a terminal stops
-> before changing anything.
+> before changing anything. For that reason the owner always runs them, never Claude Code
+> (or another agent or CI job): it has no terminal to answer on, and it does not run Azure
+> commands without the owner's confirmation (ADR 0001).
 
 ## What gets created
 
@@ -22,9 +24,14 @@ reasons are in [ADR 0001](adr/0001-azure-deployment-architecture.md) (architectu
 
 - Azure CLI: `winget install -e --id Microsoft.AzureCLI`, then `az login`.
 - **A bash shell: Git Bash (comes with Git for Windows) or WSL.** The scripts are bash and do
-  not run in PowerShell or `cmd`. They were tested in Git Bash on Windows (against a stand-in
-  for `az`, not against Azure); Git Bash rewrites arguments that look like POSIX paths, so
-  `common.sh` exempts Azure resource ids (`/subscriptions/...`) from that rewriting. In WSL,
+  not run in PowerShell or `cmd`. Only `bootstrap.sh` has run against Azure, in Git Bash on
+  Windows: the checklist run (step 4) created the two resource groups, the deployment
+  identity, its role assignments and the branch credential `github-main` (deleted on
+  2026-12-24); on 2026-12-24 a stub test reached the real `az` by mistake and ran it again,
+  which added `github-azure-deploy` ([PUBLIC_REPO.md](deploy/PUBLIC_REPO.md) step 5). The
+  other scripts were tested only against a stand-in for `az`. Git Bash rewrites arguments
+  that look like POSIX paths, so `common.sh` exempts Azure resource ids (`/subscriptions/...`)
+  from that rewriting. In WSL,
   install the Azure CLI inside WSL rather than calling the Windows one. The scripts can be
   called from any directory: they switch to the repository root.
 - Python 3.11 with the project's virtual environment **active** (`source .venv/Scripts/activate`
@@ -91,8 +98,9 @@ session below.
 ## Deploy session (publication day)
 
 One sitting of about an hour and a half, in Git Bash at the repository root, right before
-the repository is made public and the post goes out. Steps 1–6 of the checklist must be
-done; the infra what-if was last reviewed on 2026-12-24 (run 51626133833). Each step needs
+the post goes out (the repository is already public). Steps 1–6 of the checklist must be
+done; the infra what-if was last reviewed on 2026-12-24 (run 51654935484, commit `5c00174`,
+the first run in the `azure-deploy` environment). Each step needs
 the previous one; if a step fails, stop and see "If something fails" below.
 
 **Before (no cost):**
@@ -142,7 +150,8 @@ the previous one; if a step fails, stop and see "If something fails" below.
 14. Compare the deployed page with the README screenshots (`docs/figures/demo/`, taken
     locally with `scripts/demo_capture/capture.sh`). Retake them only if the page changed.
 15. Commit the README with the demo URL and push (a push does not redeploy).
-16. Publish: run the pre-publication check of Phase 6, make the repository public, post.
+16. Publish: run the pre-publication check of Phase 6 and post. The repository is already
+    public ([PUBLIC_REPO.md](deploy/PUBLIC_REPO.md), done on 2026-12-24).
 
 **If something fails:** stage `full` rolls the app back by itself when there is a previous
 image (there is none on the first deploy). To stop requests at once, run `kill_switch.sh`;
